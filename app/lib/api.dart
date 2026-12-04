@@ -1,0 +1,146 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import 'modelos.dart';
+
+class ApiException implements Exception {
+  final int status;
+  final String codigo;
+  final String mensaje;
+  /// Cobro que quedó en estado error (si el backend lo devolvió).
+  final Cobro? cobro;
+  const ApiException(this.status, this.codigo, this.mensaje, {this.cobro});
+  @override
+  String toString() => mensaje;
+}
+
+/// Cliente del backend de Mostrador. La app nunca ve la API key de pey: solo el token de Mostrador.
+class MostradorApi {
+  final Uri base;
+  final String token;
+  final http.Client _http;
+
+  MostradorApi({required String url, required this.token, http.Client? cliente})
+      : base = Uri.parse(url.endsWith('/') ? url.substring(0, url.length - 1) : url),
+        _http = cliente ?? http.Client();
+
+  Map<String, String> get _headers => {
+        'Authorization': 'Bearer $token',
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      };
+
+  Uri _uri(String ruta, [Map<String, String>? query]) =>
+      base.replace(path: '${base.path}$ruta', queryParameters: query);
+
+  Future<Map<String, dynamic>> _llamar(String metodo, String ruta, {Object? cuerpo, Map<String, String>? query}) async {
+    final req = http.Request(metodo, _uri(ruta, query))..headers.addAll(_headers);
+    if (cuerpo != null) req.body = jsonEncode(cuerpo);
+    http.Response res;
+    try {
+      res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 20)));
+    } on TimeoutException {
+      throw const ApiException(0, 'SIN_RESPUESTA', 'El servidor de Mostrador no respondió. Revisa la conexión.');
+    } catch (_) {
+      throw ApiException(0, 'SIN_CONEXION', 'No se pudo conectar con $base. Revisa la URL en Ajustes y tu internet.');
+    }
+    Map<String, dynamic>? json;
+    try {
+      json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {}
+    if (res.statusCode >= 400) {
+      final err = json?['error'] as Map<String, dynamic>?;
+      final cobro = json?['cobro'];
+      throw ApiException(
+        res.statusCode,
+        (err?['codigo'] as String?) ?? 'ERROR_HTTP',
+        (err?['mensaje'] as String?) ?? 'Error del servidor (HTTP ${res.statusCode})',
+        cobro: cobro is Map<String, dynamic> ? Cobro.fromJson(cobro) : null,
+      );
+    }
+    return json ?? {};
+  }
+
+  Future<Map<String, dynamic>> salud() => _llamar('GET', '/health');
+
+  Future<Cobro> crearCobro({required String monto, required String concepto, String? referencia}) async =>
+      Cobro.fromJson(await _llamar('POST', '/charges', cuerpo: {
+        'monto': monto,
+        'concepto': concepto,
+        if (referencia != null && referencia.isNotEmpty) 'referencia': referencia,
+      }));
+
+  Future<Cobro> obtener(String id) async => Cobro.fromJson(await _llamar('GET', '/charges/${Uri.encodeComponent(id)}'));
+
+  Future<Cobro> cancelar(String id) async =>
+      Cobro.fromJson(await _llamar('POST', '/charges/${Uri.encodeComponent(id)}/cancel'));
+
+  Future<List<Cobro>> listar({String? estado, int limite = 50}) async {
+    final j = await _llamar('GET', '/charges', query: {'limite': '$limite', if (estado != null) 'estado': estado});
+    return (j['cobros'] as List).map((c) => Cobro.fromJson(c as Map<String, dynamic>)).toList();
+  }
+
+  /// Solo backend en modo mock: simula que el cliente pagó.
+  Future<void> simularPago(String id) => _llamar('POST', '/dev/mock/pay/${Uri.encodeComponent(id)}');
+
+  /// Cambios en tiempo real de un cobro. En Android usa SSE (GET /events);
+  /// en web (vista previa) consulta cada 2 s porque el navegador no permite headers en EventSource.
+  Stream<Cobro> seguir(String id) {
+    late StreamController<Cobro> ctrl;
+    var activo = true;
+    http.Client? cliente;
+
+    Future<void> sondeo() async {
+      while (activo) {
+        try {
+          ctrl.add(await obtener(id));
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+
+    Future<void> sse() async {
+      while (activo) {
+        cliente = http.Client();
+        try {
+          final req = http.Request('GET', _uri('/events', {'cobroId': id}))
+            ..headers.addAll({'Authorization': 'Bearer $token', 'Accept': 'text/event-stream'});
+          final res = await cliente!.send(req);
+          if (res.statusCode != 200) throw Exception('SSE HTTP ${res.statusCode}');
+          var datos = StringBuffer();
+          await for (final linea in res.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+            if (!activo) break;
+            if (linea.startsWith('data:')) {
+              datos.write(linea.substring(5).trimLeft());
+            } else if (linea.isEmpty && datos.isNotEmpty) {
+              ctrl.add(Cobro.fromJson(jsonDecode(datos.toString()) as Map<String, dynamic>));
+              datos = StringBuffer();
+            }
+          }
+        } catch (_) {
+          // Si se cae la conexión, consultamos una vez para no perder un cambio y reconectamos.
+          if (activo) {
+            try {
+              ctrl.add(await obtener(id));
+            } catch (_) {}
+          }
+        } finally {
+          cliente?.close();
+        }
+        if (activo) await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+
+    ctrl = StreamController<Cobro>(
+      onListen: () => kIsWeb ? sondeo() : sse(),
+      onCancel: () {
+        activo = false;
+        cliente?.close();
+      },
+    );
+    return ctrl.stream;
+  }
+}
