@@ -18,6 +18,8 @@ const esquema = z
     RECONCILE_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(20),
     MOCK_PAY_AFTER_SECONDS: z.coerce.number().min(0).default(8),
     LOG_LEVEL: z.string().default('info'),
+    // Orígenes permitidos para la vista previa web, separados por coma. Vacío = sin CORS.
+    CORS_ORIGINS: z.string().optional().default(''),
   })
   .superRefine((c, ctx) => {
     if (c.PROVIDER === 'pey') {

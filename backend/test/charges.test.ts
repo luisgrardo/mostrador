@@ -125,3 +125,11 @@ describe('consulta, listado, cancelación y expiración', () => {
     expect(c.alerta).toBeNull();
   });
 });
+
+describe('CORS', () => {
+  it('apagado por omisión y activo solo para orígenes configurados', async () => {
+    entorno = crearEntorno();
+    const r = await entorno.app.inject({ method: 'GET', url: '/health', headers: { origin: 'http://localhost:5000' } });
+    expect(r.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});

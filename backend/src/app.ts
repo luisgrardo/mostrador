@@ -17,7 +17,7 @@ declare module 'fastify' {
 }
 
 export interface Dependencias {
-  config: Pick<Config, 'MOSTRADOR_TOKEN' | 'PEY_WEBHOOK_SECRET' | 'CHARGE_EXPIRATION_SECONDS'>;
+  config: Pick<Config, 'MOSTRADOR_TOKEN' | 'PEY_WEBHOOK_SECRET' | 'CHARGE_EXPIRATION_SECONDS'> & { CORS_ORIGINS?: string };
   db: Db;
   /** Recibe el logger de Fastify para que el cliente de pey registre requestIds. */
   crearProveedor: (log: FastifyInstance['log']) => PaymentProvider;
@@ -67,6 +67,21 @@ export function construirApp(d: Dependencias) {
       done(new ErrorMostrador(400, 'JSON_INVALIDO', 'El cuerpo no es JSON válido'), undefined);
     }
   });
+
+  // CORS solo si se configura (vista previa web de la app en desarrollo). La app Android no lo necesita.
+  const origenes = new Set((d.config.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+  if (origenes.size) {
+    app.addHook('onRequest', async (req, reply) => {
+      const origen = req.headers.origin;
+      if (origen && (origenes.has('*') || origenes.has(origen))) {
+        reply.header('Access-Control-Allow-Origin', origen);
+        reply.header('Vary', 'Origin');
+        reply.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept');
+        reply.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      }
+      if (req.method === 'OPTIONS') return reply.code(204).send();
+    });
+  }
 
   app.addHook('onRequest', async (req) => {
     const ruta = req.routeOptions.url ?? req.url;
