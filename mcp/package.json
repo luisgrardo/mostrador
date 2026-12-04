@@ -1,0 +1,33 @@
+{
+  "name": "mostrador-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Servidor MCP de Mostrador: permite que agentes de IA cobren con CoDi a través del backend",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "mostrador-mcp": "dist/stdio.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "stdio": "tsx src/stdio.ts",
+    "http": "tsx src/http.ts",
+    "test": "vitest run",
+    "probar": "tsx scripts/probar.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "qrcode": "^1.5.4",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/qrcode": "^1.5.6",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}
