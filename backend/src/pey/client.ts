@@ -81,7 +81,7 @@ export class PeyProvider implements PaymentProvider {
     try {
       const { data, requestId } = await this.client.request<{ id: string; qrString: string }>('POST', '/codi/qr', {
         amount: aNumeroPey(e.amountCents),
-        concept: e.concept.slice(0, 40),
+        concept: e.concept.slice(0, 40).trimEnd(),
         expiration: e.expirationSeconds,
         ...(e.numRef ? { numRef: e.numRef } : {}),
         ...(this.bankAccountId ? { bankAccountId: this.bankAccountId } : {}),
