@@ -1,0 +1,114 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Webhook } from 'standardwebhooks';
+import { aNumeroPey } from '../money.js';
+import type { CrearQrEntrada, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
+
+/** Entrega un webhook firmado (por defecto, POST HTTP al propio backend). */
+export type EntregaWebhook = (cuerpo: string, headers: Record<string, string>) => Promise<void>;
+
+interface QrMock {
+  entrada: CrearQrEntrada;
+  pagos: PagoProveedor[];
+}
+
+/**
+ * SOLO DESARROLLO. Simula pey: crea QRs falsos y, a los N segundos, dispara un webhook
+ * `codi.qr.payment_received` firmado con Standard Webhooks igual que pey, para ejercitar
+ * la misma ruta de verificación que en producción.
+ */
+export class MockProvider implements PaymentProvider {
+  readonly nombre = 'mock' as const;
+  private readonly qrs = new Map<string, QrMock>();
+  private readonly firmador: Webhook;
+  private readonly timers = new Set<NodeJS.Timeout>();
+
+  constructor(
+    secretoWebhook: string,
+    private readonly entregar: EntregaWebhook,
+    private readonly pagarTrasSegundos = 8,
+  ) {
+    this.firmador = new Webhook(secretoWebhook);
+  }
+
+  async crearQr(e: CrearQrEntrada): Promise<QrCreado> {
+    const idc = randomBytes(5).toString('hex');
+    this.qrs.set(idc, { entrada: e, pagos: [] });
+    if (this.pagarTrasSegundos > 0) {
+      const t = setTimeout(() => {
+        this.timers.delete(t);
+        this.simularPago(idc).catch(() => {});
+      }, this.pagarTrasSegundos * 1000);
+      t.unref();
+      this.timers.add(t);
+    }
+    return {
+      providerRef: idc,
+      // Mismo formato que el ejemplo de la spec; NO es un QR CoDi pagable.
+      qrString: JSON.stringify({ TYP: 1, v: '01', ic: 0, IDC: idc, MOCK: true }),
+      requestId: `mock-${randomUUID()}`,
+    };
+  }
+
+  async pagosDeQr(providerRef: string): Promise<PagoProveedor[]> {
+    return [...(this.qrs.get(providerRef)?.pagos ?? [])];
+  }
+
+  /** Simula que alguien pagó el QR y envía el webhook firmado. */
+  async simularPago(providerRef: string, amountCents?: number): Promise<PagoProveedor> {
+    const qr = this.qrs.get(providerRef);
+    if (!qr) throw new Error(`QR mock ${providerRef} no existe`);
+    const ahora = Date.now();
+    const pago: PagoProveedor = {
+      transactionId: `01MOCK${randomBytes(10).toString('hex').toUpperCase()}`,
+      status: 'PAID',
+      amountCents: amountCents ?? qr.entrada.amountCents,
+      paidAt: ahora,
+      trackingKey: `MOCK${randomBytes(4).toString('hex')}`,
+    };
+    qr.pagos.push(pago);
+    const payload = {
+      type: 'codi.qr.payment_received',
+      amount: aNumeroPey(pago.amountCents),
+      apiKeyId: '01MOCKAPIKEY0000000000000',
+      codiQrId: providerRef,
+      concept: qr.entrada.concept,
+      datePaid: Math.floor(ahora / 1000),
+      numRef: qr.entrada.numRef ?? '0',
+      transactionId: pago.transactionId,
+      metadata: {
+        clabe: '000000000000000000',
+        bankCode: 40012,
+        accountType: 40,
+        description: qr.entrada.concept,
+        trackingKey: pago.trackingKey,
+        externalMetadata: qr.entrada.metadata,
+      },
+    };
+    await this.enviarFirmado(payload);
+    return pago;
+  }
+
+  async enviarFirmado(payload: unknown, msgId = `msg_${randomUUID()}`, cuando = new Date()): Promise<void> {
+    const cuerpo = JSON.stringify(payload);
+    const headers = {
+      'content-type': 'application/json',
+      'webhook-id': msgId,
+      'webhook-timestamp': String(Math.floor(cuando.getTime() / 1000)),
+      'webhook-signature': this.firmador.sign(msgId, cuando, cuerpo),
+    };
+    await this.entregar(cuerpo, headers);
+  }
+
+  cerrar(): void {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+  }
+}
+
+/** Entrega por HTTP al endpoint de webhooks del propio backend. */
+export function entregaHttp(url: string): EntregaWebhook {
+  return async (cuerpo, headers) => {
+    const res = await fetch(url, { method: 'POST', headers, body: cuerpo });
+    if (!res.ok) throw new Error(`Webhook mock rechazado: HTTP ${res.status}`);
+  };
+}
