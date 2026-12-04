@@ -47,8 +47,6 @@ function hash(s: string) {
 export function construirApp(d: Dependencias) {
   const app = Fastify({
     logger: d.logger ?? false,
-    // Nunca registrar credenciales.
-    disableRequestLogging: false,
     bodyLimit: 256 * 1024,
   });
 
