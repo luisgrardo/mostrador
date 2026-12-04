@@ -92,14 +92,14 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
       backgroundColor: Colores.pagado,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 28, 22, 22),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           child: Column(children: [
             _Palomita(animacion: _anim),
             const SizedBox(height: 14),
             ScaleTransition(
               scale: CurvedAnimation(parent: _anim, curve: const Interval(0.3, 0.7, curve: Curves.elasticOut)),
               child: const Text('PAGADO',
-                  style: TextStyle(fontSize: 56, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 2)),
+                  style: TextStyle(fontSize: 48, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 2, height: 1.1)),
             ),
             FadeTransition(
               opacity: entrada,
@@ -118,7 +118,7 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
                 ]),
               ),
             ],
-            const SizedBox(height: 22),
+            const SizedBox(height: 14),
             SlideTransition(
               position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(entrada),
               child: FadeTransition(
@@ -129,7 +129,7 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
                 ),
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 14),
             FadeTransition(
               opacity: entrada,
               child: Column(children: [
@@ -167,8 +167,8 @@ class _Palomita extends StatelessWidget {
     return ScaleTransition(
       scale: circulo,
       child: Container(
-        width: 132,
-        height: 132,
+        width: 104,
+        height: 104,
         decoration: const BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
@@ -196,7 +196,7 @@ class _PintorPalomita extends CustomPainter {
     final pincel = Paint()
       ..color = Colores.pagado
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 13
+      ..strokeWidth = 11
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     for (final m in ruta.computeMetrics()) {
@@ -229,7 +229,7 @@ class Comprobante extends StatelessWidget {
     const etiqueta = TextStyle(fontSize: 14, color: Colores.apagado);
     const valor = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
     Widget fila(String a, String b) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(vertical: 1.5),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(a, style: etiqueta),
             const SizedBox(width: 12),
@@ -238,7 +238,7 @@ class Comprobante extends StatelessWidget {
         );
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -252,7 +252,7 @@ class Comprobante extends StatelessWidget {
           Expanded(child: Text(negocio, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
           const Text('Comprobante', style: etiqueta),
         ]),
-        const Divider(height: 26),
+        const Divider(height: 18),
         if (lineas.isNotEmpty) ...[
           for (final l in lineas)
             Padding(
@@ -263,7 +263,7 @@ class Comprobante extends StatelessWidget {
                 Text(pesos(l.subtotal), style: const TextStyle(fontSize: 15)),
               ]),
             ),
-          const Divider(height: 22),
+          const Divider(height: 16),
         ],
         Row(children: [
           const Text('Total', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
