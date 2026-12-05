@@ -46,7 +46,14 @@ Qué pasa por dentro: la app pide el cobro al backend, el backend llama a `POST 
 avisa del pago con el webhook firmado `codi.qr.payment_received`, el backend lo verifica y la app se
 entera al instante por SSE.
 
-### A3. Cobro desde un agente de IA (MCP)
+### A3. Taquilla y cobro desde un agente de IA (MCP)
+
+1. En la app toca **Otros negocios** (icono de tienda) → **Nuevo negocio**. Nombre *Taquilla*,
+   producto *Boleto* a $1, cuenta de cobro **Principal** → **Guardar**.
+2. Toca la taquilla, sube *Boleto* a 2 → **Cotizar** → el servidor calcula $2 → **Confirmar y
+   cobrar** → paga el QR. Sale **PAGADO** con el comprobante de la taquilla.
+3. En **Otros negocios** → icono de operadores → crea a *Ana* con acceso a la taquilla. Copia el
+   token `op_…`; solo se muestra una vez.
 
 Con Claude Desktop o cualquier cliente MCP:
 
@@ -62,7 +69,7 @@ Agrega a la configuración del cliente:
     "mostrador": {
       "command": "npx",
       "args": ["tsx", "<ruta>/mostrador/mcp/src/stdio.ts"],
-      "env": { "MOSTRADOR_URL": "https://<APP>.fly.dev", "MOSTRADOR_TOKEN": "<token>" }
+      "env": { "MOSTRADOR_URL": "https://<APP>.fly.dev", "MOSTRADOR_TOKEN": "op_..." }
     }
   }
 }
@@ -70,11 +77,15 @@ Agrega a la configuración del cliente:
 
 Luego pídele al agente, por ejemplo:
 
-> Cóbrame $1 por "Prueba MCP" con Mostrador y avísame cuando esté pagado.
+> En la taquilla, cobra dos boletos.
 
-El agente usa `crear_cobro`, que devuelve el QR como imagen. Paga ese QR con tu banco y el agente
-lo confirma con `consultar_cobro`. También puedes pedirle *"¿cuánto he cobrado hoy?"* (usa
-`listar_cobros`) o *"cancela ese cobro"* (usa `cancelar_cobro`).
+El agente usa `listar_negocios` y `cotizar`, y te muestra el total que calculó el servidor. Solo
+cuando dices "sí" llama a `confirmar_cobro`, que devuelve el QR como imagen. Paga y el agente lo
+confirma con `consultar_cobro`. El agente no puede cobrar montos libres ni elegir la cuenta, y con el
+token de Ana no ve los cobros del restaurante.
+
+Después cambia en la app el precio del boleto a $2 y abre una conversación nueva: "dos boletos" ya
+cotiza $4, y el cobro anterior sigue en $2.
 
 ### A4. Casos de error que puedes provocar
 
@@ -96,7 +107,7 @@ cd backend
 cp ../.env.example .env
 # En .env pon MOSTRADOR_TOKEN con 16 caracteres o más y deja PROVIDER=mock
 npm install
-npm test        # 70 pruebas
+npm test        # 92 pruebas
 npm run dev     # http://localhost:8080
 ```
 
@@ -127,12 +138,12 @@ A los 8 segundos el simulador "paga". Consulta el cobro con
 ```bash
 cd mcp
 npm install
-npm test         # 24 pruebas
+npm test         # 16 pruebas
 npm run probar   # levanta el backend simulado y un cliente MCP real por stdio
 ```
 
-`npm run probar` crea, consulta, lista y cancela cobros a través del protocolo MCP y muestra cada
-verificación con ✔.
+`npm run probar` arma una taquilla y un operador, cobra "dos boletos" por MCP con el token del
+operador, cambia el precio, comprueba que el QR viejo no cambia y muestra cada verificación con ✔.
 
 ### B4. App
 
@@ -154,6 +165,7 @@ Con el backend en modo simulado, la pantalla del QR muestra la etiqueta **SIMULA
 | Verificación del webhook e idempotencia | `backend/src/webhooks.ts` |
 | Reglas de cobro, alertas y conciliación | `backend/src/charges.ts` |
 | Dinero en centavos | `backend/src/money.ts` |
+| Negocios, cotizaciones y operadores | `backend/src/negocios.ts` |
 | Herramientas MCP | `mcp/src/tools.ts` |
 | Pantalla del QR y tiempo real | `app/lib/pantallas/cobro.dart`, `app/lib/api.dart` |
 

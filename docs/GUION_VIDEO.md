@@ -20,7 +20,8 @@ Antes de grabar:
 | **1:35–1:50** | Celular del negocio: cambia solo a **PAGADO**, con animación, sonido y vibración. Toma cercana | "En segundos pey nos avisa con un webhook firmado. Mostrador lo verifica y la pantalla cambia sola. Sin refrescar y sin capturas de transferencia." |
 | **1:50–2:00** | Comprobante → **Compartir** → WhatsApp | "El comprobante se comparte como imagen." |
 | **2:00–2:15** | Rápido: portal de pey en *Webhook Logs* con la respuesta 200, y `fly logs` con "webhook de pago procesado" | "Por dentro: firma verificada, idempotencia y conciliación por si un aviso se pierde. Nadie cobra dos veces ni pierde un pago." |
-| **2:15–2:45** | **Escena extra**: Claude Desktop. Se escribe *"Cóbrale $1 a Ana por el anticipo del pastel y avísame cuando pague"*. Aparece el QR como imagen en el chat, se paga con el celular y el agente responde *"Pagado ✅"* | "Y lo nuevo: Mostrador también es un servidor MCP. Cualquier agente de IA puede cobrar con CoDi, por ejemplo uno que atiende pedidos por WhatsApp o tu asistente personal. El mismo backend y las mismas reglas." |
+| **2:15–2:25** | App: **Otros negocios** → la *Taquilla* ya configurada (Boleto $1, cuenta principal, operadora Ana) | "El mismo cobro sirve para otro negocio sin otra app: una taquilla con su catálogo, sus precios y quién puede cobrar." |
+| **2:25–2:45** | Claude Desktop con el token de Ana: *"En la taquilla, cobra dos boletos"*. El agente muestra el total de $2 calculado por el servidor, se responde *"sí"*, aparece el QR en el chat, se paga y el agente responde *"Pagado ✅"* | "Y desde un agente de IA, por MCP. El agente no inventa precios ni elige la cuenta: el servidor cotiza, la operadora confirma y solo entonces se genera el QR." |
 | **2:45–3:00** | Historial con total cobrado → cierre con el logo | "Cobro CoDi real, en producción, desde el celular o desde un agente. Mostrador, para que cualquier negocio cobre digital mañana mismo." |
 
 ## Notas de grabación
@@ -30,4 +31,5 @@ Antes de grabar:
 - No muestres en pantalla la API key, el token, `fly secrets` ni el secreto del webhook. En los logs y
   el portal, recorta o desenfoca lo sensible.
 - Si el banco tarda en confirmar, corta en la espera pero deja visible el cambio a PAGADO.
-- Para la escena MCP, configura el cliente antes de grabar (ver `mcp/README.md`).
+- Para la escena MCP, crea antes la taquilla y la operadora en la app y configura el cliente con el
+  token `op_…` de la operadora (ver `mcp/README.md`). No muestres el token en pantalla.

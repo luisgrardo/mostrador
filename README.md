@@ -1,12 +1,15 @@
 # Mostrador
 
-**Terminal de cobro CoDi para cualquier negocio, desde el celular o desde un agente de IA.**
+**La pieza de cobro CoDi reutilizable: cambia la regla del negocio, no la integración de pagos.**
 
 Mostrador es una capa delgada sobre el [API de pey](https://docs.pey.mx).
 
-- **Desde el celular**: armas la cuenta, muestras el QR y en segundos ves **PAGADO**.
-- **Desde un agente de IA**: el mismo cobro se puede hacer con un agente compatible con MCP, por
-  ejemplo *"cóbrale $350 a la mesa 4"*.
+- **Desde el celular**: armas la cuenta de una mesa, muestras el QR y en segundos ves **PAGADO**.
+- **Otros negocios sin otra app**: das de alta una taquilla (nombre, catálogo, precios, quién cobra
+  y a qué cuenta) y cobras "por cantidad" con el mismo flujo.
+- **Desde un agente de IA** (MCP): *"cobra dos boletos"*. El agente recupera la configuración del
+  servidor, el servidor calcula el total, el operador confirma y se genera el QR. El agente nunca
+  decide montos ni la cuenta destino.
 
 Sin terminal física ni comisiones de tarjeta. El dinero llega por CoDi directo a la cuenta del comercio.
 
@@ -35,8 +38,10 @@ flowchart LR
     CLIENTE["Cliente<br/>app de su banco"] -- "escanea y paga" --> CODI
 ```
 
-1. La app o el agente piden un cobro: `POST /charges {monto, concepto}`.
-2. El backend lo guarda como *pendiente* y pide el QR a pey con `POST /codi/qr`.
+1. La app pide un cobro con el total de la mesa (`POST /charges`), o la app o el agente **cotizan**
+   productos y cantidades de un negocio (`POST /cotizaciones`) y, tras la confirmación del operador,
+   lo **confirman** (`POST /cotizaciones/:id/confirmar`).
+2. El backend guarda el cobro como *pendiente* y pide el QR a pey con `POST /codi/qr`.
 3. El cliente escanea el QR con la app de su banco y paga por CoDi.
 4. pey avisa con un **webhook firmado**. El backend verifica la firma, descarta los repetidos y marca
    el cobro como *pagado*.
@@ -55,14 +60,30 @@ Si se pierde un webhook, la **conciliación** consulta a pey cada 20 s y marca e
   La app y el MCP usan un token propio.
 - **Errores de pey en español** y con su `requestId`, por ejemplo "CoDi no habilitado" o
   "cuenta no encontrada".
+- **Sin QR duplicados a ciegas**: confirmar una cotización genera a lo más un QR. Si pey no responde,
+  el cobro queda *incierto* y solo se regenera cuando el operador lo decide.
+- **Precios congelados**: la cotización copia los precios. Cambiar el catálogo afecta cobros nuevos,
+  nunca un QR ya emitido.
+
+## Negocios configurables
+
+| | Restaurante (mesas) | Taquilla u otro negocio |
+|---|---|---|
+| Configuración | Menú en la app | Catálogo en el servidor (`/negocios`) |
+| Quién calcula el total | La app suma la cuenta | El servidor cotiza |
+| Agente de IA | — | `listar_negocios` → `cotizar` → `confirmar_cobro` |
+| Cuenta de cobro | Principal del comercio | Ninguna (solo cotiza), principal u otra cuenta **de la misma API key**, verificada en pey |
+| Quién cobra | Dueño | Operadores con token propio, limitados a sus negocios |
+
+Crear un negocio no abre ni activa ninguna cuenta. Sin cuenta autorizada, el negocio solo cotiza.
 
 ## Estructura
 
 | Carpeta | Qué contiene |
 |---|---|
 | [`backend/`](backend/) | Node 20 + TypeScript + Fastify + better-sqlite3, con `PeyProvider` (real) y `MockProvider` (desarrollo) |
-| [`mcp/`](mcp/) | Servidor MCP (stdio y HTTP) con `crear_cobro`, `consultar_cobro`, `listar_cobros` y `cancelar_cobro` |
-| [`app/`](app/) | App Flutter: mesas, cuenta, QR, PAGADO con sonido y vibración, comprobante e historial |
+| [`mcp/`](mcp/) | Servidor MCP (stdio y HTTP) con `listar_negocios`, `cotizar`, `confirmar_cobro`, `consultar_cobro`, `listar_cobros` y `cancelar_cobro` |
+| [`app/`](app/) | App Flutter: mesas, cuenta, QR, PAGADO con sonido y vibración, comprobante, historial, negocios, venta por cantidad y operadores |
 | [`docs/`](docs/) | [Declaración](docs/DECLARACION.md), [instrucciones de prueba](docs/INSTRUCCIONES_DE_PRUEBA.md), [despliegue](docs/DESPLIEGUE.md) y [guion del video](docs/GUION_VIDEO.md) |
 
 ## Inicio rápido (modo simulado)
@@ -80,5 +101,8 @@ Para producción con pey sigue [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 ## Alcance
 
-Hoy cada despliegue atiende a **un solo comercio**, con **su propia API key** de pey. Mostrador no
-revende el API ni cobra en nombre de terceros. El soporte para varios negocios queda como visión a futuro.
+Cada despliegue atiende a **un solo comercio**, con **su propia API key** de pey. Ese comercio puede
+tener varios giros (restaurante, taquilla…), pero todos cobran a cuentas de esa misma API key.
+Mostrador no revende el API, no cobra en nombre de terceros ni concentra cobros de distintos comercios.
+Que el agente cobre la cuenta de una mesa (cuentas abiertas en el servidor) y varios comercios por
+despliegue quedan como visión a futuro.
