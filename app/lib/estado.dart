@@ -121,17 +121,19 @@ class Tienda extends ChangeNotifier {
   }
 
   /// Guarda en el teléfono el detalle de consumos de un cobro pagado (el backend solo conoce el total).
-  Future<void> guardarRecibo(String cobroId, String mesa, List<LineaCuenta> lineas) => _prefs.setString(
+  /// mesa: nombre de la mesa (restaurante) o null; negocio: nombre del negocio si no es el restaurante.
+  Future<void> guardarRecibo(String cobroId, String? mesa, List<LineaCuenta> lineas, {String? negocio}) => _prefs.setString(
         'recibo_$cobroId',
-        jsonEncode({'mesa': mesa, 'lineas': lineas.map((l) => l.toJson()).toList()}),
+        jsonEncode({'mesa': mesa, 'negocio': negocio, 'lineas': lineas.map((l) => l.toJson()).toList()}),
       );
 
-  ({String mesa, List<LineaCuenta> lineas})? recibo(String cobroId) {
+  ({String? mesa, String? negocio, List<LineaCuenta> lineas})? recibo(String cobroId) {
     final j = _prefs.getString('recibo_$cobroId');
     if (j == null) return null;
     final m = jsonDecode(j) as Map<String, dynamic>;
     return (
-      mesa: m['mesa'] as String,
+      mesa: m['mesa'] as String?,
+      negocio: m['negocio'] as String?,
       lineas: (m['lineas'] as List).map((l) => LineaCuenta.fromJson(l as Map<String, dynamic>)).toList(),
     );
   }

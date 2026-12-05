@@ -83,6 +83,68 @@ class MostradorApi {
     return (j['cobros'] as List).map((c) => Cobro.fromJson(c as Map<String, dynamic>)).toList();
   }
 
+  // ---------- negocios configurables ----------
+
+  Future<List<Negocio>> listarNegocios() async {
+    final j = await _llamar('GET', '/negocios');
+    return (j['negocios'] as List).map((n) => Negocio.fromJson(n as Map<String, dynamic>)).toList();
+  }
+
+  Map<String, dynamic> _destino(String modo, String? bankAccountId) =>
+      {'modo': modo, if (modo == 'cuenta') 'bankAccountId': bankAccountId};
+
+  Future<Negocio> crearNegocio({
+    required String nombre,
+    required String destino,
+    String? bankAccountId,
+    required List<ProductoNegocio> productos,
+  }) async =>
+      Negocio.fromJson(await _llamar('POST', '/negocios', cuerpo: {
+        'nombre': nombre,
+        'destino': _destino(destino, bankAccountId),
+        'productos': productos.map((p) => p.toJson()).toList(),
+      }));
+
+  Future<Negocio> actualizarNegocio(String id, {String? nombre, bool? activo, String? destino, String? bankAccountId}) async =>
+      Negocio.fromJson(await _llamar('PUT', '/negocios/${Uri.encodeComponent(id)}', cuerpo: {
+        if (nombre != null) 'nombre': nombre,
+        if (activo != null) 'activo': activo,
+        if (destino != null) 'destino': _destino(destino, bankAccountId),
+      }));
+
+  Future<Negocio> guardarProductos(String id, List<ProductoNegocio> productos) async =>
+      Negocio.fromJson(await _llamar('PUT', '/negocios/${Uri.encodeComponent(id)}/productos',
+          cuerpo: {'productos': productos.map((p) => p.toJson()).toList()}));
+
+  /// El backend calcula el total con su catálogo. No genera QR.
+  Future<Cotizacion> cotizar(String negocioId, Map<String, int> cantidades) async =>
+      Cotizacion.fromJson(await _llamar('POST', '/cotizaciones', cuerpo: {
+        'negocioId': negocioId,
+        'articulos': [
+          for (final e in cantidades.entries)
+            if (e.value > 0) {'productoId': e.key, 'cantidad': e.value},
+        ],
+      }));
+
+  /// Genera el QR una sola vez por cotización; repetir devuelve el mismo cobro.
+  Future<({Cobro cobro, bool repetido})> confirmar(String cotizacionId) async {
+    final j = await _llamar('POST', '/cotizaciones/${Uri.encodeComponent(cotizacionId)}/confirmar');
+    return (cobro: Cobro.fromJson(j['cobro'] as Map<String, dynamic>), repetido: j['repetido'] as bool);
+  }
+
+  Future<List<Operador>> listarOperadores() async {
+    final j = await _llamar('GET', '/operadores');
+    return (j['operadores'] as List).map((o) => Operador.fromJson(o as Map<String, dynamic>)).toList();
+  }
+
+  /// El token se muestra una sola vez: el backend solo guarda su hash.
+  Future<({Operador operador, String token})> crearOperador(String nombre, List<String> negocios) async {
+    final j = await _llamar('POST', '/operadores', cuerpo: {'nombre': nombre, 'negocios': negocios});
+    return (operador: Operador.fromJson(j['operador'] as Map<String, dynamic>), token: j['token'] as String);
+  }
+
+  Future<void> desactivarOperador(String id) => _llamar('DELETE', '/operadores/${Uri.encodeComponent(id)}');
+
   /// Solo backend en modo mock: simula que el cliente pagó.
   Future<void> simularPago(String id) => _llamar('POST', '/dev/mock/pay/${Uri.encodeComponent(id)}');
 

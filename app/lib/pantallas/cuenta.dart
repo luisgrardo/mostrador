@@ -31,8 +31,10 @@ class _PantallaCuentaState extends State<PantallaCuenta> {
         try {
           final previo = await tienda.api.obtener(mesa.cobroId!);
           // Si ya lo pagaron (p. ej. con la app cerrada), mostramos el PAGADO en vez de cobrar otra vez.
+          // Un cobro incierto tampoco se reemplaza a ciegas: se muestra y el mesero decide.
           if (previo.estado == EstadoCobro.pendiente && previo.monto == mesa.total ||
-              previo.estado == EstadoCobro.pagado) {
+              previo.estado == EstadoCobro.pagado ||
+              previo.estado == EstadoCobro.incierto) {
             cobro = previo;
           }
           if (previo.estado == EstadoCobro.pendiente && previo.monto != mesa.total) {

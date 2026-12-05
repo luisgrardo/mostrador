@@ -84,7 +84,8 @@ class Mesa {
   }
 }
 
-enum EstadoCobro { pendiente, pagado, cancelado, expirado, error }
+/// incierto: pey no respondió al crear el QR y no se sabe si existe. No se muestra QR ni se genera otro solo.
+enum EstadoCobro { pendiente, pagado, cancelado, expirado, error, incierto }
 
 EstadoCobro _estado(String s) =>
     EstadoCobro.values.firstWhere((e) => e.name == s, orElse: () => EstadoCobro.error);
@@ -138,7 +139,7 @@ class Cobro {
   });
 
   bool get esSimulado => proveedor == 'mock';
-  bool get esFinal => estado != EstadoCobro.pendiente;
+  bool get esFinal => estado != EstadoCobro.pendiente && estado != EstadoCobro.incierto;
 
   factory Cobro.fromJson(Map<String, dynamic> j) {
     final error = j['error'] as Map<String, dynamic>?;
@@ -167,4 +168,137 @@ class Cobro {
         null => null,
         _ => alerta,
       };
+}
+
+// ---------- negocios configurables (taquilla, etc.) ----------
+
+/// real: QR CoDi de verdad · simulado: backend en modo desarrollo · solo_cotizacion: sin cuenta autorizada.
+enum ModoCobro { real, simulado, soloCotizacion }
+
+ModoCobro _modo(String? s) => switch (s) {
+      'real' => ModoCobro.real,
+      'simulado' => ModoCobro.simulado,
+      _ => ModoCobro.soloCotizacion,
+    };
+
+class ProductoNegocio {
+  final String? id;
+  final String nombre;
+  final int precio; // centavos
+  final bool activo;
+  const ProductoNegocio({this.id, required this.nombre, required this.precio, this.activo = true});
+
+  factory ProductoNegocio.fromJson(Map<String, dynamic> j) => ProductoNegocio(
+        id: j['id'] as String,
+        nombre: j['nombre'] as String,
+        precio: centavosDe(j['precio'] as String),
+        activo: (j['activo'] as bool?) ?? true,
+      );
+
+  Map<String, dynamic> toJson() => {if (id != null) 'id': id, 'nombre': nombre, 'precio': textoDe(precio), 'activo': activo};
+}
+
+/// destino: 'ninguno' (solo cotiza), 'principal' (cuenta del comercio) o 'cuenta' (otra cuenta de la misma API key).
+class Negocio {
+  final String id;
+  final String nombre;
+  final ModoCobro cobro;
+  final String destinoModo;
+  final String destinoDescripcion;
+  final String? bankAccountId;
+  final bool activo;
+  final List<ProductoNegocio> productos;
+
+  const Negocio({
+    required this.id,
+    required this.nombre,
+    required this.cobro,
+    required this.destinoModo,
+    required this.destinoDescripcion,
+    this.bankAccountId,
+    required this.activo,
+    required this.productos,
+  });
+
+  List<ProductoNegocio> get productosActivos => productos.where((p) => p.activo).toList();
+
+  factory Negocio.fromJson(Map<String, dynamic> j) {
+    final d = j['destino'] as Map<String, dynamic>;
+    return Negocio(
+      id: j['id'] as String,
+      nombre: j['nombre'] as String,
+      cobro: _modo(j['cobro'] as String?),
+      destinoModo: d['modo'] as String,
+      destinoDescripcion: (d['descripcion'] as String?) ?? '',
+      bankAccountId: d['bankAccountId'] as String?,
+      activo: (j['activo'] as bool?) ?? true,
+      productos: (j['productos'] as List).map((p) => ProductoNegocio.fromJson(p as Map<String, dynamic>)).toList(),
+    );
+  }
+}
+
+class LineaCotizacion {
+  final String productoId;
+  final String nombre;
+  final int cantidad;
+  final int precioUnitario;
+  final int subtotal;
+  const LineaCotizacion(this.productoId, this.nombre, this.cantidad, this.precioUnitario, this.subtotal);
+
+  factory LineaCotizacion.fromJson(Map<String, dynamic> j) => LineaCotizacion(
+        j['productoId'] as String,
+        j['nombre'] as String,
+        j['cantidad'] as int,
+        centavosDe(j['precioUnitario'] as String),
+        centavosDe(j['subtotal'] as String),
+      );
+
+  /// Para el comprobante (mismo formato que las cuentas del restaurante).
+  LineaCuenta comoLineaCuenta() => LineaCuenta(Producto(id: productoId, nombre: nombre, precio: precioUnitario), cantidad);
+}
+
+/// Importe calculado por el backend con el catálogo de ese momento.
+class Cotizacion {
+  final String id;
+  final String negocioId;
+  final String negocio;
+  final List<LineaCotizacion> lineas;
+  final int total;
+  final ModoCobro cobro;
+  final DateTime venceEn;
+
+  const Cotizacion({
+    required this.id,
+    required this.negocioId,
+    required this.negocio,
+    required this.lineas,
+    required this.total,
+    required this.cobro,
+    required this.venceEn,
+  });
+
+  factory Cotizacion.fromJson(Map<String, dynamic> j) => Cotizacion(
+        id: j['id'] as String,
+        negocioId: j['negocioId'] as String,
+        negocio: j['negocio'] as String,
+        lineas: (j['lineas'] as List).map((l) => LineaCotizacion.fromJson(l as Map<String, dynamic>)).toList(),
+        total: centavosDe(j['total'] as String),
+        cobro: _modo(j['cobro'] as String?),
+        venceEn: DateTime.parse(j['venceEn'] as String),
+      );
+}
+
+class Operador {
+  final String id;
+  final String nombre;
+  final bool activo;
+  final List<String> negocios;
+  const Operador({required this.id, required this.nombre, required this.activo, required this.negocios});
+
+  factory Operador.fromJson(Map<String, dynamic> j) => Operador(
+        id: j['id'] as String,
+        nombre: j['nombre'] as String,
+        activo: j['activo'] as bool,
+        negocios: (j['negocios'] as List).cast<String>(),
+      );
 }

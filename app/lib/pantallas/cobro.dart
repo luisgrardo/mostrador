@@ -17,7 +17,12 @@ enum SalidaCobro { volver, regenerar }
 class PantallaCobro extends StatefulWidget {
   final Cobro cobroInicial;
   final String? mesaId;
-  const PantallaCobro({super.key, required this.cobroInicial, this.mesaId});
+  /// Para cobros de otros negocios (taquilla, etc.): título, nombre en el comprobante y desglose.
+  final String? titulo;
+  final String? negocio;
+  final List<LineaCuenta> lineas;
+  const PantallaCobro(
+      {super.key, required this.cobroInicial, this.mesaId, this.titulo, this.negocio, this.lineas = const []});
 
   @override
   State<PantallaCobro> createState() => _PantallaCobroState();
@@ -59,16 +64,19 @@ class _PantallaCobroState extends State<PantallaCobro> {
     _yaPagado = true;
     final tienda = TiendaScope.leer(context);
     final mesa = widget.mesaId == null ? null : tienda.mesa(widget.mesaId!);
-    final lineas = mesa?.lineas.map((l) => LineaCuenta(l.producto, l.cantidad)).toList() ?? <LineaCuenta>[];
+    final lineas = mesa?.lineas.map((l) => LineaCuenta(l.producto, l.cantidad)).toList() ?? widget.lineas;
     if (mesa != null) {
       tienda.guardarRecibo(_cobro.id, mesa.nombre, lineas);
       tienda.cerrarMesa(mesa);
+    } else if (widget.negocio != null) {
+      tienda.guardarRecibo(_cobro.id, null, lineas, negocio: widget.negocio);
     }
     Navigator.pushReplacement(
       context,
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 350),
-        pageBuilder: (_, __, ___) => PantallaPagado(cobro: _cobro, mesaNombre: mesa?.nombre, lineas: lineas, celebrar: true),
+        pageBuilder: (_, __, ___) => PantallaPagado(
+            cobro: _cobro, mesaNombre: mesa?.nombre, negocio: widget.negocio, lineas: lineas, celebrar: true),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       ),
     );
@@ -107,6 +115,22 @@ class _PantallaCobroState extends State<PantallaCobro> {
     }
   }
 
+  /// Cobro incierto: el operador decide reintentar. Se cancela primero para que un pago tardío
+  /// a este cobro quede marcado con alerta en vez de pasar inadvertido.
+  Future<void> _cancelarYRegenerar() async {
+    final tienda = TiendaScope.leer(context);
+    setState(() => _ocupado = true);
+    try {
+      await tienda.api.cancelar(_cobro.id);
+      if (widget.mesaId != null) tienda.asignarCobro(tienda.mesa(widget.mesaId!), null);
+      if (mounted) Navigator.pop(context, SalidaCobro.regenerar);
+    } on ApiException catch (e) {
+      _aviso(e.mensaje);
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
   Future<void> _simularPago() async {
     setState(() => _ocupado = true);
     try {
@@ -129,7 +153,7 @@ class _PantallaCobroState extends State<PantallaCobro> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
-        title: Text(c.referencia ?? 'Cobro'),
+        title: Text(widget.titulo ?? c.referencia ?? 'Cobro'),
         actions: [
           if (c.esSimulado)
             Container(
@@ -154,7 +178,9 @@ class _PantallaCobroState extends State<PantallaCobro> {
               icono: Icons.block_rounded,
               color: Colores.apagado,
               titulo: 'Cobro cancelado',
-              detalle: 'El cobro de ${pesos(c.monto)} se canceló. La cuenta de la mesa sigue abierta.',
+              detalle: widget.mesaId != null
+                  ? 'El cobro de ${pesos(c.monto)} se canceló. La cuenta de la mesa sigue abierta.'
+                  : 'El cobro de ${pesos(c.monto)} se canceló.',
               principal: ('Volver a la cuenta', () => Navigator.pop(context, SalidaCobro.volver)),
             ),
           EstadoCobro.error => _vistaFinal(
@@ -163,6 +189,15 @@ class _PantallaCobroState extends State<PantallaCobro> {
               titulo: 'No se pudo cobrar',
               detalle: c.errorMensaje ?? 'Ocurrió un error al crear el cobro.',
               principal: ('Intentar de nuevo', () => Navigator.pop(context, SalidaCobro.regenerar)),
+            ),
+          // Seguimos escuchando: si el QR sí se creó y alguien paga, la pantalla pasa sola a PAGADO.
+          EstadoCobro.incierto => _vistaFinal(
+              icono: Icons.help_outline_rounded,
+              color: Colores.pendiente,
+              titulo: 'No sabemos si se generó el QR',
+              detalle: 'pey no respondió a tiempo. No hay QR que mostrar y no se generó otro para no cobrar dos veces. '
+                  'Si el cliente no ve ningún QR, cancela este y genera uno nuevo.',
+              principal: ('Cancelar y generar otro', () => _ocupado ? null : _cancelarYRegenerar()),
             ),
         },
       ),

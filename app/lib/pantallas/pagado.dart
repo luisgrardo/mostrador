@@ -15,11 +15,14 @@ import '../tema.dart';
 class PantallaPagado extends StatefulWidget {
   final Cobro cobro;
   final String? mesaNombre;
+  /// Nombre del negocio en el comprobante; si es null, el del restaurante.
+  final String? negocio;
   final List<LineaCuenta> lineas;
   /// true cuando el pago acaba de llegar (suena y vibra); false al abrir un comprobante viejo.
   final bool celebrar;
 
-  const PantallaPagado({super.key, required this.cobro, this.mesaNombre, this.lineas = const [], this.celebrar = false});
+  const PantallaPagado(
+      {super.key, required this.cobro, this.mesaNombre, this.negocio, this.lineas = const [], this.celebrar = false});
 
   @override
   State<PantallaPagado> createState() => _PantallaPagadoState();
@@ -65,7 +68,7 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
 
   Future<void> _compartir() async {
     setState(() => _compartiendo = true);
-    final negocio = TiendaScope.leer(context).negocio;
+    final negocio = widget.negocio ?? TiendaScope.leer(context).negocio;
     try {
       final limite = _llaveRecibo.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final imagen = await limite.toImage(pixelRatio: 3);
@@ -125,7 +128,7 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
                 opacity: entrada,
                 child: RepaintBoundary(
                   key: _llaveRecibo,
-                  child: Comprobante(cobro: c, mesaNombre: widget.mesaNombre, lineas: widget.lineas),
+                  child: Comprobante(cobro: c, mesaNombre: widget.mesaNombre, negocio: widget.negocio, lineas: widget.lineas),
                 ),
               ),
             ),
@@ -212,8 +215,9 @@ class _PintorPalomita extends CustomPainter {
 class Comprobante extends StatelessWidget {
   final Cobro cobro;
   final String? mesaNombre;
+  final String? negocio;
   final List<LineaCuenta> lineas;
-  const Comprobante({super.key, required this.cobro, this.mesaNombre, this.lineas = const []});
+  const Comprobante({super.key, required this.cobro, this.mesaNombre, this.negocio, this.lineas = const []});
 
   String _fecha(DateTime d) {
     final l = d.toLocal();
@@ -224,7 +228,7 @@ class Comprobante extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final negocio = TiendaScope.leer(context).negocio;
+    final negocio = this.negocio ?? TiendaScope.leer(context).negocio;
     final pago = cobro.pagos.isNotEmpty ? cobro.pagos.first : null;
     const etiqueta = TextStyle(fontSize: 14, color: Colores.apagado);
     const valor = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);

@@ -102,8 +102,10 @@ class _PantallaHistorialState extends State<PantallaHistorial> {
     if (c.estado == EstadoCobro.pagado) {
       final r = TiendaScope.leer(context).recibo(c.id);
       Navigator.push(context,
-          MaterialPageRoute(builder: (_) => PantallaPagado(cobro: c, mesaNombre: r?.mesa, lineas: r?.lineas ?? const [])));
-    } else if (c.estado == EstadoCobro.pendiente) {
+          MaterialPageRoute(
+              builder: (_) =>
+                  PantallaPagado(cobro: c, mesaNombre: r?.mesa, negocio: r?.negocio, lineas: r?.lineas ?? const [])));
+    } else if (c.estado == EstadoCobro.pendiente || c.estado == EstadoCobro.incierto) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaCobro(cobroInicial: c)))
           .then((_) => _recargar());
     }
@@ -128,6 +130,7 @@ class ChipEstado extends StatelessWidget {
       EstadoCobro.cancelado => ('Cancelado', Colores.apagado),
       EstadoCobro.expirado => ('Expirado', Colores.apagado),
       EstadoCobro.error => ('Error', Colores.error),
+      EstadoCobro.incierto => ('Sin confirmar', Colores.pendiente),
     };
     return Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
       Container(
