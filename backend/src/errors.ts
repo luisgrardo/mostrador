@@ -5,6 +5,11 @@ export class ErrorMostrador extends Error {
     public readonly codigo: string,
     mensaje: string,
     public readonly requestId?: string,
+    /**
+     * true si no sabemos si pey aplicó la operación (sin respuesta, timeout o 5xx genérico).
+     * Al crear un QR, esto significa que NO hay que generar otro a ciegas.
+     */
+    public readonly incierto = false,
   ) {
     super(mensaje);
   }
@@ -98,6 +103,12 @@ export function mapearErrorPey(e: PeyApiError): ErrorMostrador {
         );
       }
       if (e.httpStatus === 404) return new ErrorMostrador(404, 'NO_ENCONTRADO_EN_PEY', `pey no encontró el recurso: ${msg}`, rid);
-      return new ErrorMostrador(502, 'ERROR_PEY', `Error de pey (${e.type || e.httpStatus}): ${msg || 'sin detalle'}`, rid);
+      return new ErrorMostrador(
+        502,
+        'ERROR_PEY',
+        `Error de pey (${e.type || e.httpStatus}): ${msg || 'sin detalle'}`,
+        rid,
+        e.httpStatus >= 500, // un 5xx genérico no garantiza que la operación no se aplicó
+      );
   }
 }

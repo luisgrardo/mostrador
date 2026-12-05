@@ -5,6 +5,17 @@ export interface PaymentProvider {
   crearQr(entrada: CrearQrEntrada): Promise<QrCreado>;
   /** Pagos recibidos por un QR (para conciliar si se perdió un webhook). */
   pagosDeQr(providerRef: string): Promise<PagoProveedor[]>;
+  /** Consulta una cuenta CoDi destino; falla si no existe o es de otra API key. */
+  verificarCuenta(bankAccountId: string): Promise<CuentaDestino>;
+}
+
+export interface CuentaDestino {
+  bankAccountId: string;
+  alias: string;
+  /** Solo los últimos 4 dígitos: Mostrador no guarda la CLABE completa. */
+  clabeUltimos4: string;
+  /** Estado del registro CoDi en Banxico. Solo ACTIVE recibe pagos. */
+  estadoCodi: 'PENDING' | 'PROCESSING' | 'ACTIVE' | 'ERROR' | string;
 }
 
 export interface CrearQrEntrada {
@@ -17,6 +28,8 @@ export interface CrearQrEntrada {
   numRef?: string;
   /** Datos propios que pey regresa en el webhook como metadata.externalMetadata. */
   metadata: Record<string, string>;
+  /** Cuenta CoDi destino; sin valor, la configurada en el servidor o la ligada a la API key. */
+  bankAccountId?: string;
 }
 
 export interface QrCreado {

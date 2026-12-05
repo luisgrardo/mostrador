@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Webhook } from 'standardwebhooks';
 import { aNumeroPey } from '../money.js';
-import type { CrearQrEntrada, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
+import { ErrorMostrador } from '../errors.js';
+import type { CrearQrEntrada, CuentaDestino, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
 
 /** Entrega un webhook firmado (por defecto, POST HTTP al propio backend). */
 export type EntregaWebhook = (cuerpo: string, headers: Record<string, string>) => Promise<void>;
@@ -47,6 +48,14 @@ export class MockProvider implements PaymentProvider {
       qrString: JSON.stringify({ TYP: 1, v: '01', ic: 0, IDC: idc, MOCK: true }),
       requestId: `mock-${randomUUID()}`,
     };
+  }
+
+  /** Simulada: cualquier id existe y está activa, salvo los que empiezan con "NOEXISTE". */
+  async verificarCuenta(bankAccountId: string): Promise<CuentaDestino> {
+    if (bankAccountId.startsWith('NOEXISTE')) {
+      throw new ErrorMostrador(422, 'CUENTA_BANCARIA_NO_ENCONTRADA', 'Esa cuenta no existe en pey o pertenece a otra API key.');
+    }
+    return { bankAccountId, alias: 'Cuenta simulada', clabeUltimos4: '0000', estadoCodi: 'ACTIVE' };
   }
 
   async pagosDeQr(providerRef: string): Promise<PagoProveedor[]> {

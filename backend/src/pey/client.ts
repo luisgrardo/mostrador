@@ -1,6 +1,6 @@
 import { ErrorMostrador, PeyApiError, mapearErrorPey } from '../errors.js';
 import { aNumeroPey, desdeNumeroPey } from '../money.js';
-import type { CrearQrEntrada, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
+import type { CrearQrEntrada, CuentaDestino, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
 
 export interface LoggerMinimo {
   info(obj: object, msg?: string): void;
@@ -43,7 +43,13 @@ export class PeyClient {
       });
     } catch (e) {
       this.o.logger?.warn({ ruta, err: (e as Error).message }, 'pey: fallo de red');
-      throw new ErrorMostrador(502, 'PEY_INALCANZABLE', 'No se pudo contactar al API de pey. Revisa la conexión e intenta de nuevo.');
+      throw new ErrorMostrador(
+        502,
+        'PEY_INALCANZABLE',
+        'pey no respondió a tiempo o no se pudo contactar.',
+        undefined,
+        true, // la petición pudo llegar a pey aunque no recibimos respuesta
+      );
     }
 
     const texto = await res.text();
@@ -84,14 +90,39 @@ export class PeyProvider implements PaymentProvider {
         concept: e.concept.slice(0, 40).trimEnd(),
         expiration: e.expirationSeconds,
         ...(e.numRef ? { numRef: e.numRef } : {}),
-        ...(this.bankAccountId ? { bankAccountId: this.bankAccountId } : {}),
+        ...((e.bankAccountId ?? this.bankAccountId) ? { bankAccountId: e.bankAccountId ?? this.bankAccountId } : {}),
         metadata: e.metadata,
       });
       if (!data?.id || !data?.qrString) {
-        throw new ErrorMostrador(502, 'RESPUESTA_PEY_INVALIDA', 'pey respondió sin id o qrString al crear el QR', requestId);
+        throw new ErrorMostrador(502, 'RESPUESTA_PEY_INVALIDA', 'pey respondió sin id o qrString al crear el QR', requestId, true);
       }
       return { providerRef: data.id, qrString: data.qrString, requestId };
     } catch (err) {
+      throw err instanceof PeyApiError ? mapearErrorPey(err) : err;
+    }
+  }
+
+  async verificarCuenta(bankAccountId: string): Promise<CuentaDestino> {
+    try {
+      const { data } = await this.client.request<{ id: string; alias?: string; clabe?: string; codiStatus?: string }>(
+        'GET',
+        `/bank-account/${encodeURIComponent(bankAccountId)}`,
+      );
+      return {
+        bankAccountId: data.id ?? bankAccountId,
+        alias: data.alias ?? '',
+        clabeUltimos4: (data.clabe ?? '').slice(-4),
+        estadoCodi: data.codiStatus ?? 'PENDING',
+      };
+    } catch (err) {
+      if (err instanceof PeyApiError && (err.httpStatus === 404 || err.type === 'BANK_ACCOUNT_NOT_FOUND' || err.type === 'NOT_FOUND')) {
+        throw new ErrorMostrador(
+          422,
+          'CUENTA_BANCARIA_NO_ENCONTRADA',
+          'Esa cuenta no existe en pey o pertenece a otra API key. Solo puedes usar cuentas de tu propio comercio.',
+          err.requestId,
+        );
+      }
       throw err instanceof PeyApiError ? mapearErrorPey(err) : err;
     }
   }

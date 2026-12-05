@@ -58,4 +58,110 @@ function migrar(db: Db): void {
       result           TEXT NOT NULL
     );
   `);
+  const version = db.pragma('user_version', { simple: true }) as number;
+  if (version < 2) migrarV2(db);
+}
+
+const COLUMNAS_COBRO_V1 =
+  'id, amount_cents, currency, concept, reference, status, alert, provider, provider_ref, qr_string, error_code, ' +
+  'error_message, provider_request_id, created_at, updated_at, expires_at, paid_at, cancelled_at';
+
+/**
+ * v2: estado "incierto" (pey no respondió y no sabemos si creó el QR), cobros ligados a negocio y
+ * cotización, y tablas de negocios configurables. SQLite no permite cambiar un CHECK, así que se
+ * reconstruye la tabla de cobros conservando sus datos.
+ */
+function migrarV2(db: Db): void {
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(`
+      -- Negocio configurable (p. ej. una taquilla). Crear uno NO abre ni activa una cuenta de cobro:
+      -- solo cobra de verdad si tiene un destino explícito de la misma API key.
+      CREATE TABLE negocios (
+        id               TEXT PRIMARY KEY,
+        nombre           TEXT NOT NULL,
+        tipo             TEXT NOT NULL CHECK (tipo IN ('por_cantidad')),
+        destino_modo     TEXT NOT NULL CHECK (destino_modo IN ('ninguno','principal','cuenta')),
+        destino_bank_account_id TEXT,      -- solo con destino_modo = 'cuenta'
+        destino_alias    TEXT,              -- alias y últimos 4 de la CLABE, para mostrar
+        destino_verificado_en INTEGER,
+        activo           INTEGER NOT NULL DEFAULT 1,
+        created_at       INTEGER NOT NULL,
+        updated_at       INTEGER NOT NULL
+      );
+
+      CREATE TABLE charges_v2 (
+        id               TEXT PRIMARY KEY,
+        amount_cents     INTEGER NOT NULL CHECK (amount_cents > 0),
+        currency         TEXT NOT NULL DEFAULT 'MXN',
+        concept          TEXT NOT NULL,
+        reference        TEXT,
+        status           TEXT NOT NULL CHECK (status IN ('pendiente','pagado','cancelado','expirado','error','incierto')),
+        alert            TEXT,
+        provider         TEXT NOT NULL,
+        provider_ref     TEXT,
+        qr_string        TEXT,
+        error_code       TEXT,
+        error_message    TEXT,
+        provider_request_id TEXT,
+        created_at       INTEGER NOT NULL,
+        updated_at       INTEGER NOT NULL,
+        expires_at       INTEGER NOT NULL,
+        paid_at          INTEGER,
+        cancelled_at     INTEGER,
+        negocio_id       TEXT REFERENCES negocios(id),
+        cotizacion_id    TEXT UNIQUE
+      );
+      INSERT INTO charges_v2 (${COLUMNAS_COBRO_V1}) SELECT ${COLUMNAS_COBRO_V1} FROM charges;
+      DROP TABLE charges;
+      ALTER TABLE charges_v2 RENAME TO charges;
+      CREATE UNIQUE INDEX charges_provider_ref ON charges(provider, provider_ref);
+      CREATE INDEX charges_status ON charges(status, created_at);
+      CREATE INDEX charges_negocio ON charges(negocio_id, created_at);
+
+      CREATE TABLE productos (
+        id               TEXT PRIMARY KEY,
+        negocio_id       TEXT NOT NULL REFERENCES negocios(id),
+        nombre           TEXT NOT NULL,
+        precio_cents     INTEGER NOT NULL CHECK (precio_cents > 0),
+        activo           INTEGER NOT NULL DEFAULT 1,
+        orden            INTEGER NOT NULL DEFAULT 0,
+        created_at       INTEGER NOT NULL,
+        updated_at       INTEGER NOT NULL
+      );
+      CREATE INDEX productos_negocio ON productos(negocio_id, orden);
+
+      -- Quién puede cobrar: cada operador tiene su token (solo se guarda el hash) y sus negocios.
+      CREATE TABLE operadores (
+        id               TEXT PRIMARY KEY,
+        nombre           TEXT NOT NULL,
+        token_hash       TEXT NOT NULL UNIQUE,
+        activo           INTEGER NOT NULL DEFAULT 1,
+        created_at       INTEGER NOT NULL
+      );
+      CREATE TABLE operador_negocios (
+        operador_id      TEXT NOT NULL REFERENCES operadores(id),
+        negocio_id       TEXT NOT NULL REFERENCES negocios(id),
+        PRIMARY KEY (operador_id, negocio_id)
+      );
+
+      -- Cotización: importe calculado por el backend con los precios de ese momento. Confirmarla
+      -- crea a lo más un cobro (cobro_id UNIQUE): repetir la confirmación no genera otro QR.
+      CREATE TABLE cotizaciones (
+        id               TEXT PRIMARY KEY,
+        negocio_id       TEXT NOT NULL REFERENCES negocios(id),
+        lineas           TEXT NOT NULL,     -- JSON con nombre, cantidad y precio copiados
+        total_cents      INTEGER NOT NULL CHECK (total_cents > 0),
+        concepto         TEXT NOT NULL,
+        creada_por       TEXT NOT NULL,     -- 'admin' o id de operador
+        created_at       INTEGER NOT NULL,
+        expires_at       INTEGER NOT NULL,
+        cobro_id         TEXT UNIQUE REFERENCES charges(id)
+      );
+    `);
+    const malas = db.pragma('foreign_key_check') as unknown[];
+    if (malas.length) throw new Error('migración v2: llaves foráneas inconsistentes');
+    db.pragma('user_version = 2');
+  })();
+  db.pragma('foreign_keys = ON');
 }

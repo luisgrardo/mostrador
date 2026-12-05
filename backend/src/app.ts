@@ -119,7 +119,8 @@ export function construirApp(d: Dependencias) {
   app.post('/charges', async (req, reply) => {
     const datos = esquemaCrear.parse(req.body ?? {});
     const cobro = await cobros.crear(datos);
-    return reply.status(201).send(cobro);
+    // 202: no sabemos si pey creó el QR (estado incierto). No es un error para reintentar a ciegas.
+    return reply.status(cobro.estado === 'incierto' ? 202 : 201).send(cobro);
   });
 
   app.get('/charges', async (req) => {

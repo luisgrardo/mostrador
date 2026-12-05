@@ -5,7 +5,11 @@ import { ErrorMostrador } from './errors.js';
 import { aCentavos, aTexto } from './money.js';
 import type { PaymentProvider } from './pey/types.js';
 
-export const ESTADOS = ['pendiente', 'pagado', 'cancelado', 'expirado', 'error'] as const;
+/**
+ * incierto: pey no respondió al crear el QR y no sabemos si lo creó. No se muestra QR ni se genera otro
+ * a ciegas; si llega un pago, se aplica a este cobro (pey devuelve nuestro id en la metadata).
+ */
+export const ESTADOS = ['pendiente', 'pagado', 'cancelado', 'expirado', 'error', 'incierto'] as const;
 export type Estado = (typeof ESTADOS)[number];
 
 /** Avisos sobre pagos atípicos: el dinero sí llegó, pero alguien debe revisarlo. */
@@ -37,6 +41,9 @@ export interface Cobro {
   expiraEn: string;
   pagadoEn: string | null;
   canceladoEn: string | null;
+  /** Negocio configurable que originó el cobro (null = cobro directo, p. ej. el restaurante). */
+  negocioId: string | null;
+  cotizacionId: string | null;
   pagos: Pago[];
 }
 
@@ -59,6 +66,8 @@ interface FilaCobro {
   expires_at: number;
   paid_at: number | null;
   cancelled_at: number | null;
+  negocio_id: string | null;
+  cotizacion_id: string | null;
 }
 
 interface FilaPago {
@@ -75,6 +84,18 @@ export interface NuevoCobro {
   concepto: string;
   referencia?: string | null;
 }
+
+export interface OpcionesCobro {
+  negocioId?: string;
+  /** Se liga en la misma transacción: si la cotización ya tiene cobro, lanza COTIZACION_YA_CONFIRMADA. */
+  cotizacionId?: string;
+  /** Cuenta CoDi destino; sin valor se usa la cuenta principal del comercio. */
+  bankAccountId?: string;
+}
+
+const MENSAJE_INCIERTO =
+  'pey no confirmó si creó el QR. No generes otro a ciegas: si el cliente no ve ningún QR, cancela este cobro ' +
+  'y crea uno nuevo. Si llega un pago a este cobro, Mostrador lo registra.';
 
 export interface PagoEntrante {
   providerRef?: string;
@@ -140,6 +161,8 @@ export class ServicioCobros {
       expiraEn: iso(f.expires_at)!,
       pagadoEn: iso(f.paid_at),
       canceladoEn: iso(f.cancelled_at),
+      negocioId: f.negocio_id,
+      cotizacionId: f.cotizacion_id,
       pagos: pagos.map((p) => ({
         transactionId: p.transaction_id,
         monto: aTexto(p.amount_cents),
@@ -156,15 +179,28 @@ export class ServicioCobros {
     return this.aCobro(f);
   }
 
-  listar(filtro: { estado?: Estado; limite?: number } = {}): Cobro[] {
+  /** negocios: si se indica, solo cobros de esos negocios (lo que ve un operador). */
+  listar(filtro: { estado?: Estado; limite?: number; negocios?: string[] } = {}): Cobro[] {
     const limite = Math.min(Math.max(filtro.limite ?? 20, 1), 100);
-    const filas = filtro.estado
-      ? this.db.prepare('SELECT * FROM charges WHERE status = ? ORDER BY created_at DESC LIMIT ?').all(filtro.estado, limite)
-      : this.db.prepare('SELECT * FROM charges ORDER BY created_at DESC LIMIT ?').all(limite);
-    return (filas as FilaCobro[]).map((f) => this.aCobro(f));
+    const cond: string[] = [];
+    const args: unknown[] = [];
+    if (filtro.estado) {
+      cond.push('status = ?');
+      args.push(filtro.estado);
+    }
+    if (filtro.negocios) {
+      if (!filtro.negocios.length) return [];
+      cond.push(`negocio_id IN (${filtro.negocios.map(() => '?').join(',')})`);
+      args.push(...filtro.negocios);
+    }
+    const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+    const filas = this.db
+      .prepare(`SELECT * FROM charges ${where} ORDER BY created_at DESC LIMIT ?`)
+      .all(...args, limite) as FilaCobro[];
+    return filas.map((f) => this.aCobro(f));
   }
 
-  async crear(n: NuevoCobro): Promise<Cobro> {
+  async crear(n: NuevoCobro, o: OpcionesCobro = {}): Promise<Cobro> {
     const amountCents = aCentavos(n.monto);
     const concepto = n.concepto.trim();
     const referencia = n.referencia?.trim() || null;
@@ -172,12 +208,24 @@ export class ServicioCobros {
     const t = this.ahora();
     const exp = this.opciones.expiracionSegundos;
 
-    this.db
-      .prepare(
-        `INSERT INTO charges (id, amount_cents, concept, reference, status, provider, created_at, updated_at, expires_at)
-         VALUES (?, ?, ?, ?, 'pendiente', ?, ?, ?, ?)`,
-      )
-      .run(id, amountCents, concepto, referencia, this.proveedor.nombre, t, t, t + exp * 1000);
+    // El cobro se guarda antes de llamar a pey: así un pago siempre encuentra su cobro (por metadata).
+    this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO charges (id, amount_cents, concept, reference, status, provider, created_at, updated_at, expires_at,
+                               negocio_id, cotizacion_id)
+           VALUES (?, ?, ?, ?, 'pendiente', ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, amountCents, concepto, referencia, this.proveedor.nombre, t, t, t + exp * 1000, o.negocioId ?? null, o.cotizacionId ?? null);
+      if (o.cotizacionId) {
+        const r = this.db
+          .prepare('UPDATE cotizaciones SET cobro_id = ? WHERE id = ? AND cobro_id IS NULL')
+          .run(id, o.cotizacionId);
+        if (r.changes !== 1) {
+          throw new ErrorMostrador(409, 'COTIZACION_YA_CONFIRMADA', 'La cotización ya tiene un cobro.');
+        }
+      }
+    })();
 
     try {
       const qr = await this.proveedor.crearQr({
@@ -186,13 +234,25 @@ export class ServicioCobros {
         expirationSeconds: exp,
         numRef: referencia && /^\d{1,7}$/.test(referencia) ? referencia : undefined,
         metadata: { mostradorCobroId: id, ...(referencia ? { referencia: referencia.slice(0, 500) } : {}) },
+        ...(o.bankAccountId ? { bankAccountId: o.bankAccountId } : {}),
       });
       this.db
         .prepare('UPDATE charges SET provider_ref = ?, qr_string = ?, provider_request_id = ?, updated_at = ? WHERE id = ?')
         .run(qr.providerRef, qr.qrString, qr.requestId ?? null, this.ahora(), id);
     } catch (e) {
       const err =
-        e instanceof ErrorMostrador ? e : new ErrorMostrador(502, 'ERROR_PROVEEDOR', 'No se pudo crear el QR de cobro.');
+        e instanceof ErrorMostrador ? e : new ErrorMostrador(502, 'ERROR_PROVEEDOR', 'No se pudo crear el QR de cobro.', undefined, true);
+      if (err.incierto) {
+        // No sabemos si el QR existe: no es un error definitivo ni se debe reintentar solo.
+        this.db
+          .prepare(
+            "UPDATE charges SET status = 'incierto', error_code = ?, error_message = ?, provider_request_id = ?, updated_at = ? WHERE id = ?",
+          )
+          .run(err.codigo, MENSAJE_INCIERTO, err.requestId ?? null, this.ahora(), id);
+        const cobro = this.obtener(id);
+        this.emitir(cobro);
+        return cobro;
+      }
       this.db
         .prepare(
           "UPDATE charges SET status = 'error', error_code = ?, error_message = ?, provider_request_id = ?, updated_at = ? WHERE id = ?",
@@ -212,8 +272,8 @@ export class ServicioCobros {
     if (!f) throw new ErrorMostrador(404, 'COBRO_NO_ENCONTRADO', `No existe el cobro ${id}`);
     if (f.status === 'cancelado') return this.aCobro(f);
     if (f.status === 'pagado') throw new ErrorMostrador(409, 'COBRO_YA_PAGADO', 'El cobro ya fue pagado; no se puede cancelar.');
-    if (f.status !== 'pendiente') {
-      throw new ErrorMostrador(409, 'COBRO_NO_CANCELABLE', `El cobro está ${f.status}; solo se cancelan cobros pendientes.`);
+    if (f.status !== 'pendiente' && f.status !== 'incierto') {
+      throw new ErrorMostrador(409, 'COBRO_NO_CANCELABLE', `El cobro está ${f.status}; solo se cancelan cobros pendientes o inciertos.`);
     }
     // pey no tiene endpoint para cancelar un QR: se cancela en Mostrador y el QR expira solo
     // (siempre se crea con expiración). Si aun así llega un pago, se marca con alerta.
@@ -270,9 +330,9 @@ export class ServicioCobros {
   expirarVencidos(): Cobro[] {
     const t = this.ahora();
     const filas = this.db
-      .prepare("SELECT id FROM charges WHERE status = 'pendiente' AND expires_at <= ?")
+      .prepare("SELECT id FROM charges WHERE status IN ('pendiente','incierto') AND expires_at <= ?")
       .all(t) as { id: string }[];
-    const upd = this.db.prepare("UPDATE charges SET status = 'expirado', updated_at = ? WHERE id = ? AND status = 'pendiente'");
+    const upd = this.db.prepare("UPDATE charges SET status = 'expirado', updated_at = ? WHERE id = ? AND status IN ('pendiente','incierto')");
     const cambiados: Cobro[] = [];
     for (const { id } of filas) {
       if (upd.run(t, id).changes) {
