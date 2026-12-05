@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "mx.mostrador.mostrador"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "28.2.13676358" // ya instalado; los plugins piden >= 27 (compatible hacia atrás)
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
