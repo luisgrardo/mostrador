@@ -1,0 +1,42 @@
+# Fly.io: backend de Mostrador. Cambia "app" por el nombre de tu app (debe ser único en Fly).
+# Guía completa: docs/DESPLIEGUE.md
+app = "mostrador-cambia-este-nombre"
+primary_region = "qro" # Querétaro
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PROVIDER = "pey"
+  PEY_BASE_URL = "https://api.pey.mx"
+  PORT = "8080"
+  DATABASE_PATH = "/data/mostrador.db"
+  CHARGE_EXPIRATION_SECONDS = "600"
+  RECONCILE_INTERVAL_SECONDS = "20"
+  LOG_LEVEL = "info"
+  # PUBLIC_URL se define al desplegar: https://<app>.fly.dev
+  # Secretos (NO aquí): fly secrets set PEY_API_KEY=... PEY_WEBHOOK_SECRET=... MOSTRADOR_TOKEN=...
+
+# SQLite vive en un volumen persistente.
+[mounts]
+  source = "mostrador_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Siempre encendida: recibe webhooks, mantiene SSE y concilia pagos.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
