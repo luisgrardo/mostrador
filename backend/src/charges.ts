@@ -258,6 +258,13 @@ export class ServicioCobros {
           "UPDATE charges SET status = 'error', error_code = ?, error_message = ?, provider_request_id = ?, updated_at = ? WHERE id = ?",
         )
         .run(err.codigo, err.message, err.requestId ?? null, this.ahora(), id);
+      if (o.cotizacionId) {
+        // Error definitivo: pey no creó el QR, así que la cotización queda libre para confirmarse de nuevo.
+        this.db.transaction(() => {
+          this.db.prepare('UPDATE cotizaciones SET cobro_id = NULL WHERE id = ? AND cobro_id = ?').run(o.cotizacionId, id);
+          this.db.prepare('UPDATE charges SET cotizacion_id = NULL WHERE id = ?').run(id);
+        })();
+      }
       const cobro = this.obtener(id);
       this.emitir(cobro);
       throw Object.assign(err, { cobro });

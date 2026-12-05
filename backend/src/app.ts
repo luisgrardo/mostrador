@@ -6,6 +6,7 @@ import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
 import { MontoInvalidoError, aCentavos } from './money.js';
+import { ServicioNegocios, type Principal } from './negocios.js';
 import { MockProvider } from './pey/mock.js';
 import type { PaymentProvider } from './pey/types.js';
 import { ProcesadorWebhooks } from './webhooks.js';
@@ -13,6 +14,7 @@ import { ProcesadorWebhooks } from './webhooks.js';
 declare module 'fastify' {
   interface FastifyRequest {
     rawBody?: string;
+    principal: Principal;
   }
 }
 
@@ -40,6 +42,51 @@ const esquemaListar = z.object({
   limite: z.coerce.number().int().min(1).max(100).optional(),
 });
 
+const esquemaDestino = z.object({
+  modo: z.enum(['ninguno', 'principal', 'cuenta']),
+  bankAccountId: z.string().trim().max(64).nullish(),
+});
+
+const esquemaProducto = z.object({
+  id: z.string().max(64).optional(),
+  nombre: z.string().trim().min(1, 'nombre de producto obligatorio').max(60),
+  precio: z.union([z.string(), z.number()]),
+  activo: z.boolean().optional(),
+});
+
+const esquemaNegocio = z.object({
+  nombre: z.string().trim().min(1, 'nombre es obligatorio').max(60),
+  destino: esquemaDestino.optional(),
+  productos: z.array(esquemaProducto).max(100).optional(),
+});
+
+const esquemaActualizarNegocio = z.object({
+  nombre: z.string().trim().min(1).max(60).optional(),
+  activo: z.boolean().optional(),
+  destino: esquemaDestino.optional(),
+});
+
+const esquemaCotizar = z.object({
+  negocioId: z.string().min(1, 'negocioId es obligatorio'),
+  articulos: z
+    .array(z.object({ productoId: z.string().min(1), cantidad: z.number().int() }))
+    .min(1, 'indica al menos un artículo')
+    .max(50),
+});
+
+const esquemaOperador = z.object({
+  nombre: z.string().trim().min(1, 'nombre es obligatorio').max(60),
+  negocios: z.array(z.string()).max(50),
+});
+
+const ADMIN: Principal = { rol: 'admin', nombre: 'Administrador' };
+
+function soloAdmin(req: { principal: Principal }) {
+  if (req.principal.rol !== 'admin') {
+    throw new ErrorMostrador(403, 'SOLO_ADMINISTRADOR', 'Esta operación la hace solo el dueño del comercio (MOSTRADOR_TOKEN), no un operador.');
+  }
+}
+
 function hash(s: string) {
   return createHash('sha256').update(s).digest();
 }
@@ -53,6 +100,7 @@ export function construirApp(d: Dependencias) {
   const proveedor = d.crearProveedor(app.log);
   const cobros = new ServicioCobros(d.db, proveedor, { expiracionSegundos: d.config.CHARGE_EXPIRATION_SECONDS }, d.ahora);
   const webhooks = new ProcesadorWebhooks(d.config.PEY_WEBHOOK_SECRET, d.db, cobros, app.log);
+  const negocios = new ServicioNegocios(d.db, proveedor, cobros, { vigenciaCotizacionSegundos: 600 }, d.ahora);
   const tokenEsperado = hash(d.config.MOSTRADOR_TOKEN);
 
   // Guardamos el cuerpo crudo: la firma del webhook se calcula sobre los bytes exactos.
@@ -77,7 +125,7 @@ export function construirApp(d: Dependencias) {
         reply.header('Access-Control-Allow-Origin', origen);
         reply.header('Vary', 'Origin');
         reply.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept');
-        reply.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       }
       if (req.method === 'OPTIONS') return reply.code(204).send();
     });
@@ -88,9 +136,15 @@ export function construirApp(d: Dependencias) {
     if (ruta === '/health' || ruta === '/webhooks/pey') return;
     const auth = req.headers.authorization ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-    if (!token || !timingSafeEqual(hash(token), tokenEsperado)) {
+    if (token && timingSafeEqual(hash(token), tokenEsperado)) {
+      req.principal = ADMIN;
+      return;
+    }
+    const operador = token ? negocios.autenticarOperador(token) : null;
+    if (!operador) {
       throw new ErrorMostrador(401, 'NO_AUTORIZADO', 'Falta o es inválido el token de Mostrador (Authorization: Bearer ...)');
     }
+    req.principal = operador;
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -116,7 +170,12 @@ export function construirApp(d: Dependencias) {
 
   app.get('/health', async () => ({ ok: true, proveedor: proveedor.nombre }));
 
+  // Quién soy: rol y negocios en los que puedo cobrar.
+  app.get('/yo', async (req) => req.principal);
+
+  // Cobro directo con monto calculado por el cliente (flujo del restaurante). Solo el dueño.
   app.post('/charges', async (req, reply) => {
+    soloAdmin(req);
     const datos = esquemaCrear.parse(req.body ?? {});
     const cobro = await cobros.crear(datos);
     // 202: no sabemos si pey creó el QR (estado incierto). No es un error para reintentar a ciegas.
@@ -125,12 +184,67 @@ export function construirApp(d: Dependencias) {
 
   app.get('/charges', async (req) => {
     const f = esquemaListar.parse(req.query ?? {});
-    return { cobros: cobros.listar(f) };
+    const p = req.principal;
+    return { cobros: cobros.listar({ ...f, ...(p.rol === 'operador' ? { negocios: p.negocios } : {}) }) };
   });
 
-  app.get<{ Params: { id: string } }>('/charges/:id', async (req) => cobros.obtener(req.params.id));
+  app.get<{ Params: { id: string } }>('/charges/:id', async (req) => negocios.exigirCobro(req.principal, cobros.obtener(req.params.id)));
 
-  app.post<{ Params: { id: string } }>('/charges/:id/cancel', async (req) => cobros.cancelar(req.params.id));
+  app.post<{ Params: { id: string } }>('/charges/:id/cancel', async (req) => {
+    negocios.exigirCobro(req.principal, cobros.obtener(req.params.id));
+    return cobros.cancelar(req.params.id);
+  });
+
+  // ---------- negocios configurables ----------
+
+  app.get('/negocios', async (req) => ({ negocios: negocios.listar(req.principal) }));
+
+  app.get<{ Params: { id: string } }>('/negocios/:id', async (req) => negocios.obtener(req.principal, req.params.id));
+
+  app.post('/negocios', async (req, reply) => {
+    soloAdmin(req);
+    return reply.status(201).send(await negocios.crear(esquemaNegocio.parse(req.body ?? {})));
+  });
+
+  app.put<{ Params: { id: string } }>('/negocios/:id', async (req) => {
+    soloAdmin(req);
+    return negocios.actualizar(req.params.id, esquemaActualizarNegocio.parse(req.body ?? {}));
+  });
+
+  app.put<{ Params: { id: string } }>('/negocios/:id/productos', async (req) => {
+    soloAdmin(req);
+    const { productos } = z.object({ productos: z.array(esquemaProducto).max(100) }).parse(req.body ?? {});
+    return negocios.reemplazarProductos(req.params.id, productos);
+  });
+
+  // Cotizar: el backend calcula el importe con su catálogo. No llama a pey.
+  app.post('/cotizaciones', async (req, reply) => {
+    return reply.status(201).send(negocios.cotizar(req.principal, esquemaCotizar.parse(req.body ?? {})));
+  });
+
+  app.get<{ Params: { id: string } }>('/cotizaciones/:id', async (req) => negocios.obtenerCotizacion(req.principal, req.params.id));
+
+  // Confirmar: genera el QR una sola vez por cotización (repetir devuelve el mismo cobro).
+  app.post<{ Params: { id: string } }>('/cotizaciones/:id/confirmar', async (req, reply) => {
+    const r = await negocios.confirmar(req.principal, req.params.id);
+    const status = r.repetido ? 200 : r.cobro.estado === 'incierto' ? 202 : 201;
+    return reply.status(status).send(r);
+  });
+
+  app.get('/operadores', async (req) => {
+    soloAdmin(req);
+    return { operadores: negocios.listarOperadores() };
+  });
+
+  app.post('/operadores', async (req, reply) => {
+    soloAdmin(req);
+    return reply.status(201).send(negocios.crearOperador(esquemaOperador.parse(req.body ?? {})));
+  });
+
+  app.delete<{ Params: { id: string } }>('/operadores/:id', async (req) => {
+    soloAdmin(req);
+    return negocios.desactivarOperador(req.params.id);
+  });
 
   app.post('/webhooks/pey', async (req, reply) => {
     const r = webhooks.procesar(req.rawBody ?? '', req.headers);
@@ -140,7 +254,12 @@ export function construirApp(d: Dependencias) {
   // Estado en tiempo real para la app (Server-Sent Events). ?cobroId= filtra un cobro.
   app.get<{ Querystring: { cobroId?: string } }>('/events', (req, reply) => {
     const filtro = req.query.cobroId;
-    const inicial = filtro ? cobros.obtener(filtro) : undefined; // 404 si no existe, antes de abrir el stream
+    const p = req.principal;
+    if (p.rol === 'operador' && !filtro) {
+      throw new ErrorMostrador(400, 'SOLICITUD_INVALIDA', 'Un operador debe indicar ?cobroId=');
+    }
+    // 404 si no existe o no es suyo, antes de abrir el stream
+    const inicial = filtro ? negocios.exigirCobro(p, cobros.obtener(filtro)) : undefined;
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
@@ -169,7 +288,7 @@ export function construirApp(d: Dependencias) {
   // Solo desarrollo: simula que un cliente pagó el QR del cobro.
   if (proveedor instanceof MockProvider) {
     app.post<{ Params: { id: string }; Body: { monto?: string } | undefined }>('/dev/mock/pay/:id', async (req) => {
-      const c = cobros.obtener(req.params.id);
+      const c = negocios.exigirCobro(req.principal, cobros.obtener(req.params.id));
       if (!c.idPey) throw new ErrorMostrador(409, 'SIN_QR', 'El cobro no tiene QR');
       const monto = req.body?.monto != null ? aCentavos(req.body.monto) : undefined;
       const pago = await proveedor.simularPago(c.idPey, monto);
@@ -181,5 +300,5 @@ export function construirApp(d: Dependencias) {
     if (proveedor instanceof MockProvider) proveedor.cerrar();
   });
 
-  return { app, cobros, proveedor, webhooks };
+  return { app, cobros, negocios, proveedor, webhooks };
 }

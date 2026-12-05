@@ -112,3 +112,52 @@ describe('POST /charges con error de pey', () => {
     expect((await entorno.obtener(body.cobro.id)).error.codigo).toBe('CODI_NO_HABILITADO');
   });
 });
+
+describe('PeyProvider: destino por cobro y verificación de cuenta', () => {
+  it('un bankAccountId por cobro tiene prioridad sobre el del servidor', async () => {
+    const fetchImpl = vi.fn(async () => respuesta(201, { id: 'IDC1', qrString: 'qr' }));
+    await proveedorCon(fetchImpl as unknown as typeof fetch).crearQr({
+      amountCents: 8000,
+      concept: 'Taquilla',
+      expirationSeconds: 600,
+      metadata: {},
+      bankAccountId: '01TAQUILLA',
+    });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(JSON.parse(String(init.body)).bankAccountId).toBe('01TAQUILLA');
+  });
+
+  it('verifica la cuenta sin guardar la CLABE completa', async () => {
+    const fetchImpl = vi.fn(async () =>
+      respuesta(200, { id: '01CTA', alias: 'Taquilla', clabe: '012180001234567891', codiStatus: 'ACTIVE' }),
+    );
+    const c = await proveedorCon(fetchImpl as unknown as typeof fetch).verificarCuenta('01CTA');
+    expect(c).toEqual({ bankAccountId: '01CTA', alias: 'Taquilla', clabeUltimos4: '7891', estadoCodi: 'ACTIVE' });
+    expect(String((fetchImpl.mock.calls[0] as unknown as [URL])[0])).toBe('https://api.pey.mx/bank-account/01CTA');
+  });
+
+  it('una cuenta de otra API key se reporta como no encontrada', async () => {
+    const fetchImpl = vi.fn(async () => respuesta(404, errorPey('BANK_ACCOUNT_NOT_FOUND', 'Bank account not found')));
+    await expect(proveedorCon(fetchImpl as unknown as typeof fetch).verificarCuenta('01AJENA')).rejects.toMatchObject({
+      codigo: 'CUENTA_BANCARIA_NO_ENCONTRADA',
+      status: 422,
+    });
+  });
+
+  it('timeout o 5xx genérico al crear el QR se marca como incierto', async () => {
+    const timeout = vi.fn(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    await expect(
+      proveedorCon(timeout as unknown as typeof fetch).crearQr({ amountCents: 100, concept: 'x', expirationSeconds: 600, metadata: {} }),
+    ).rejects.toMatchObject({ codigo: 'PEY_INALCANZABLE', incierto: true });
+    const e500 = vi.fn(async () => respuesta(500, errorPey('INTERNAL_ERROR', 'boom')));
+    await expect(
+      proveedorCon(e500 as unknown as typeof fetch).crearQr({ amountCents: 100, concept: 'x', expirationSeconds: 600, metadata: {} }),
+    ).rejects.toMatchObject({ incierto: true });
+    const e503 = vi.fn(async () => respuesta(503, errorPey('SERVICE_UNAVAILABLE', 'mantenimiento')));
+    await expect(
+      proveedorCon(e503 as unknown as typeof fetch).crearQr({ amountCents: 100, concept: 'x', expirationSeconds: 600, metadata: {} }),
+    ).rejects.toMatchObject({ codigo: 'PEY_NO_DISPONIBLE', incierto: false });
+  });
+});
