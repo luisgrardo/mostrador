@@ -146,7 +146,10 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70, width: 2)),
-                  onPressed: () => Navigator.popUntil(context, (r) => r.isFirst),
+                  // Restaurante: vuelve a las mesas. Otro negocio: vuelve a su pantalla de venta.
+                  onPressed: () => widget.negocio == null
+                      ? Navigator.popUntil(context, (r) => r.isFirst)
+                      : Navigator.pop(context),
                   child: const Text('Listo'),
                 ),
               ]),

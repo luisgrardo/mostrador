@@ -22,7 +22,9 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
 
   Future<List<Negocio>> _cargar() => TiendaScope.leer(context).api.listarNegocios();
 
-  void _recargar() => setState(() => _negocios = _cargar());
+  void _recargar() => setState(() {
+        _negocios = _cargar();
+      });
 
   Future<void> _editar([Negocio? n]) async {
     final cambio = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => PantallaEditarNegocio(negocio: n)));
@@ -421,7 +423,9 @@ class _PantallaOperadoresState extends State<PantallaOperadores> {
     return (await api.listarOperadores(), await api.listarNegocios());
   }
 
-  void _recargar() => setState(() => _datos = _cargar());
+  void _recargar() => setState(() {
+        _datos = _cargar();
+      });
 
   Future<void> _nuevo(List<Negocio> negocios) async {
     final api = TiendaScope.leer(context).api;
