@@ -7,6 +7,7 @@ import '../tema.dart';
 import 'ajustes.dart';
 import 'cuenta.dart';
 import 'historial.dart';
+import 'negocios.dart';
 
 class PantallaMesas extends StatelessWidget {
   const PantallaMesas({super.key});
@@ -25,9 +26,14 @@ class PantallaMesas extends StatelessWidget {
             child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 22),
           ),
           const SizedBox(width: 10),
-          const Text('Mostrador'),
+          const Flexible(child: Text('Mostrador', overflow: TextOverflow.ellipsis)),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Otros negocios',
+            icon: const Icon(Icons.store_mall_directory_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaNegocios())),
+          ),
           IconButton(
             tooltip: 'Cobros',
             icon: const Icon(Icons.receipt_long_rounded),

@@ -32,6 +32,80 @@ Map<String, dynamic> cobroJson({String estado = 'pendiente', String monto = '245
     };
 
 void main() {
+  group('negocios configurables', () {
+    test('lee negocio, cotización y cobro incierto del backend', () {
+      final n = Negocio.fromJson({
+        'id': 'neg_1',
+        'nombre': 'Taquilla Teatro',
+        'tipo': 'por_cantidad',
+        'cobro': 'solo_cotizacion',
+        'destino': {'modo': 'ninguno', 'descripcion': 'Sin cuenta de cobro: solo cotiza', 'verificadoEn': null},
+        'activo': true,
+        'productos': [
+          {'id': 'prd_1', 'nombre': 'Boleto general', 'precio': '80.00', 'activo': true},
+          {'id': 'prd_2', 'nombre': 'Viejo', 'precio': '10.00', 'activo': false},
+        ],
+      });
+      expect(n.cobro, ModoCobro.soloCotizacion);
+      expect(n.productosActivos.map((p) => p.precio), [8000]);
+
+      final c = Cotizacion.fromJson({
+        'id': 'cot_1',
+        'negocioId': 'neg_1',
+        'negocio': 'Taquilla Teatro',
+        'lineas': [
+          {'productoId': 'prd_1', 'nombre': 'Boleto general', 'cantidad': 2, 'precioUnitario': '80.00', 'subtotal': '160.00'},
+        ],
+        'total': '160.00',
+        'moneda': 'MXN',
+        'concepto': 'Taquilla Teatro: 2 Boleto general',
+        'cobro': 'real',
+        'creadaEn': '2026-12-05T18:00:00.000Z',
+        'venceEn': '2026-12-05T18:10:00.000Z',
+        'cobroId': null,
+      });
+      expect(c.total, 16000);
+      expect(c.cobro, ModoCobro.real);
+      expect(c.lineas.single.comoLineaCuenta().subtotal, 16000);
+
+      final incierto = Cobro.fromJson({...cobroJson(estado: 'incierto'), 'qr': null});
+      expect(incierto.estado, EstadoCobro.incierto);
+      expect(incierto.esFinal, isFalse); // se sigue escuchando por si llega el pago
+    });
+
+    test('cotizar envía solo productos con cantidad y el servidor decide el total', () async {
+      late Map<String, dynamic> enviado;
+      final api = MostradorApi(
+        url: 'http://x',
+        token: 't',
+        cliente: MockClient((req) async {
+          enviado = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'id': 'cot_1',
+              'negocioId': 'neg_1',
+              'negocio': 'Taquilla',
+              'lineas': [],
+              'total': '160.00',
+              'cobro': 'simulado',
+              'venceEn': '2026-12-05T18:10:00.000Z',
+            }),
+            201,
+          );
+        }),
+      );
+      final c = await api.cotizar('neg_1', {'prd_1': 2, 'prd_2': 0});
+      expect(enviado, {
+        'negocioId': 'neg_1',
+        'articulos': [
+          {'productoId': 'prd_1', 'cantidad': 2},
+        ],
+      });
+      expect(enviado.containsKey('monto'), isFalse);
+      expect(c.total, 16000);
+    });
+  });
+
   group('dinero', () {
     test('convierte sin floats', () {
       expect(centavosDe('150'), 15000);

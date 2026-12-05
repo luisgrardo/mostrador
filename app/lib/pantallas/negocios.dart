@@ -1,0 +1,587 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../api.dart';
+import '../dinero.dart';
+import '../main.dart';
+import '../modelos.dart';
+import '../tema.dart';
+import 'venta.dart';
+
+/// Otros negocios del comercio (taquilla, etc.). La configuración vive en el backend, así que un
+/// agente en una sesión nueva la recupera igual que esta app.
+class PantallaNegocios extends StatefulWidget {
+  const PantallaNegocios({super.key});
+
+  @override
+  State<PantallaNegocios> createState() => _PantallaNegociosState();
+}
+
+class _PantallaNegociosState extends State<PantallaNegocios> {
+  late Future<List<Negocio>> _negocios = _cargar();
+
+  Future<List<Negocio>> _cargar() => TiendaScope.leer(context).api.listarNegocios();
+
+  void _recargar() => setState(() => _negocios = _cargar());
+
+  Future<void> _editar([Negocio? n]) async {
+    final cambio = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => PantallaEditarNegocio(negocio: n)));
+    if (cambio == true) _recargar();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Negocios'),
+        actions: [
+          IconButton(
+            tooltip: 'Quién puede cobrar',
+            icon: const Icon(Icons.badge_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaOperadores())),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _editar(),
+        icon: const Icon(Icons.add_business_rounded),
+        label: const Text('Nuevo negocio'),
+      ),
+      body: FutureBuilder<List<Negocio>>(
+        future: _negocios,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snap.hasError) return _Error(snap.error.toString(), _recargar);
+          final lista = snap.data!;
+          return RefreshIndicator(
+            onRefresh: () async => _recargar(),
+            child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 96), children: [
+              const Text(
+                'Cada negocio tiene su catálogo y sus reglas; el cobro CoDi es el mismo. '
+                'Crear un negocio no abre ni activa ninguna cuenta.',
+                style: TextStyle(fontSize: 15, color: Colores.apagado),
+              ),
+              const SizedBox(height: 16),
+              if (lista.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 48),
+                  child: Text('Aún no hay otros negocios.\nAgrega uno, por ejemplo una taquilla.',
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 18, color: Colores.apagado)),
+                ),
+              for (final n in lista) ...[
+                _TarjetaNegocio(
+                  negocio: n,
+                  onCobrar: n.activo && n.productosActivos.isNotEmpty
+                      ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaVenta(negocio: n)))
+                          .then((_) => _recargar())
+                      : null,
+                  onEditar: () => _editar(n),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ]),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TarjetaNegocio extends StatelessWidget {
+  final Negocio negocio;
+  final VoidCallback? onCobrar;
+  final VoidCallback onEditar;
+  const _TarjetaNegocio({required this.negocio, required this.onCobrar, required this.onEditar});
+
+  @override
+  Widget build(BuildContext context) {
+    final n = negocio;
+    final productos = n.productosActivos;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onCobrar,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 8, 16),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Flexible(
+                    child: Text(n.nombre,
+                        overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 8),
+                  ChipModo(n.cobro),
+                ]),
+                const SizedBox(height: 6),
+                Text(
+                  productos.isEmpty
+                      ? 'Sin productos'
+                      : productos.take(3).map((p) => '${p.nombre} ${pesos(p.precio)}').join(' · ') +
+                          (productos.length > 3 ? ' · …' : ''),
+                  style: const TextStyle(fontSize: 15, color: Colores.apagado),
+                ),
+                if (!n.activo)
+                  const Text('Desactivado', style: TextStyle(fontSize: 14, color: Colores.error, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+            IconButton(tooltip: 'Configurar', icon: const Icon(Icons.edit_outlined), onPressed: onEditar),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Etiqueta del modo de cobro: deja claro cuándo un QR es real.
+class ChipModo extends StatelessWidget {
+  final ModoCobro modo;
+  const ChipModo(this.modo, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final (texto, fondo, tinta) = switch (modo) {
+      ModoCobro.real => ('Cobro real', const Color(0xFFDDF5EA), Colores.marcaOscuro),
+      ModoCobro.simulado => ('Simulado', const Color(0xFFFFF1D6), const Color(0xFF8A5A00)),
+      ModoCobro.soloCotizacion => ('Solo cotiza', const Color(0xFFECEAE6), Colores.apagado),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(8)),
+      child: Text(texto, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: tinta)),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Alta y edición
+// ---------------------------------------------------------------------------------------------
+
+class _FilaProducto {
+  final String? id;
+  final TextEditingController nombre;
+  final TextEditingController precio;
+  _FilaProducto({this.id, String nombre = '', String precio = ''})
+      : nombre = TextEditingController(text: nombre),
+        precio = TextEditingController(text: precio);
+  void dispose() {
+    nombre.dispose();
+    precio.dispose();
+  }
+}
+
+class PantallaEditarNegocio extends StatefulWidget {
+  final Negocio? negocio;
+  const PantallaEditarNegocio({super.key, this.negocio});
+
+  @override
+  State<PantallaEditarNegocio> createState() => _PantallaEditarNegocioState();
+}
+
+class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
+  late final _nombre = TextEditingController(text: widget.negocio?.nombre ?? '');
+  late final _cuenta = TextEditingController(text: widget.negocio?.bankAccountId ?? '');
+  late String _destino = widget.negocio?.destinoModo ?? 'ninguno';
+  late bool _activo = widget.negocio?.activo ?? true;
+  late final List<_FilaProducto> _productos = widget.negocio == null
+      ? [_FilaProducto()]
+      : widget.negocio!.productosActivos.map((p) => _FilaProducto(id: p.id, nombre: p.nombre, precio: textoDe(p.precio))).toList();
+  final List<_FilaProducto> _quitados = [];
+  bool _guardando = false;
+
+  bool get _nuevo => widget.negocio == null;
+
+  @override
+  void dispose() {
+    _nombre.dispose();
+    _cuenta.dispose();
+    for (final p in [..._productos, ..._quitados]) {
+      p.dispose();
+    }
+    super.dispose();
+  }
+
+  List<ProductoNegocio>? _leerProductos() {
+    final lista = <ProductoNegocio>[];
+    for (final f in _productos) {
+      final nombre = f.nombre.text.trim();
+      final precioTxt = f.precio.text.trim().replaceAll(',', '').replaceAll(r'$', '');
+      if (nombre.isEmpty && precioTxt.isEmpty) continue;
+      int precio;
+      try {
+        precio = centavosDe(precioTxt);
+      } on FormatException {
+        _aviso('Precio inválido en "${nombre.isEmpty ? 'producto' : nombre}". Usa por ejemplo 80 o 80.50.');
+        return null;
+      }
+      if (nombre.isEmpty || precio <= 0) {
+        _aviso('Cada producto necesita nombre y un precio mayor a 0.');
+        return null;
+      }
+      lista.add(ProductoNegocio(id: f.id, nombre: nombre, precio: precio));
+    }
+    return lista;
+  }
+
+  Future<void> _guardar() async {
+    final nombre = _nombre.text.trim();
+    if (nombre.isEmpty) return _aviso('Ponle nombre al negocio.');
+    if (_destino == 'cuenta' && _cuenta.text.trim().isEmpty) return _aviso('Escribe el ID de la cuenta en pey.');
+    final productos = _leerProductos();
+    if (productos == null) return;
+    final api = TiendaScope.leer(context).api;
+    setState(() => _guardando = true);
+    try {
+      if (_nuevo) {
+        await api.crearNegocio(nombre: nombre, destino: _destino, bankAccountId: _cuenta.text.trim(), productos: productos);
+      } else {
+        final n = widget.negocio!;
+        final cambioDestino = _destino != n.destinoModo || (_destino == 'cuenta' && _cuenta.text.trim() != n.bankAccountId);
+        await api.actualizarNegocio(
+          n.id,
+          nombre: nombre != n.nombre ? nombre : null,
+          activo: _activo != n.activo ? _activo : null,
+          destino: cambioDestino ? _destino : null,
+          bankAccountId: _cuenta.text.trim(),
+        );
+        await api.guardarProductos(n.id, productos);
+      }
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      _aviso(e.mensaje);
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
+  void _aviso(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(_nuevo ? 'Nuevo negocio' : 'Configurar negocio')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
+        TextField(
+          controller: _nombre,
+          textCapitalization: TextCapitalization.sentences,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Ej. Taquilla Teatro'),
+        ),
+        const SizedBox(height: 8),
+        const _Titulo('Catálogo'),
+        const Text('El servidor calcula los cobros con estos precios. Un cambio aplica a cobros nuevos, no a QR ya generados.',
+            style: TextStyle(fontSize: 14, color: Colores.apagado)),
+        const SizedBox(height: 12),
+        for (final f in _productos) ...[
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              flex: 3,
+              child: TextField(
+                controller: f.nombre,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Producto', hintText: 'Boleto general'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: TextField(
+                controller: f.precio,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                decoration: const InputDecoration(labelText: 'Precio', prefixText: r'$ '),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Quitar',
+              icon: const Icon(Icons.remove_circle_outline_rounded),
+              onPressed: _productos.length == 1
+                  ? null
+                  : () => setState(() {
+                        _productos.remove(f);
+                        _quitados.add(f); // se liberan al cerrar la pantalla
+                      }),
+            ),
+          ]),
+          const SizedBox(height: 10),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _productos.add(_FilaProducto())),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Agregar producto'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const _Titulo('Cuenta de cobro'),
+        const Text(
+          'Solo cuentas de tu propio comercio en pey. Mostrador no abre cuentas ni cobra a nombre de otros.',
+          style: TextStyle(fontSize: 14, color: Colores.apagado),
+        ),
+        RadioListTile<String>(
+          value: 'ninguno',
+          groupValue: _destino,
+          onChanged: (v) => setState(() => _destino = v!),
+          title: const Text('Sin cuenta: solo cotiza'),
+          subtitle: const Text('Calcula importes pero no genera QR.'),
+          contentPadding: EdgeInsets.zero,
+        ),
+        RadioListTile<String>(
+          value: 'principal',
+          groupValue: _destino,
+          onChanged: (v) => setState(() => _destino = v!),
+          title: const Text('Cuenta principal del comercio'),
+          subtitle: const Text('La misma con la que cobra el restaurante.'),
+          contentPadding: EdgeInsets.zero,
+        ),
+        RadioListTile<String>(
+          value: 'cuenta',
+          groupValue: _destino,
+          onChanged: (v) => setState(() => _destino = v!),
+          title: const Text('Otra cuenta de mi API key'),
+          subtitle: const Text('Se verifica en pey: debe ser tuya y tener CoDi activo.'),
+          contentPadding: EdgeInsets.zero,
+        ),
+        if (_destino == 'cuenta')
+          TextField(
+            controller: _cuenta,
+            decoration: const InputDecoration(labelText: 'ID de la cuenta en pey', hintText: '01J...'),
+          ),
+        if (!_nuevo) ...[
+          const SizedBox(height: 8),
+          SwitchListTile(
+            value: _activo,
+            onChanged: (v) => setState(() => _activo = v),
+            title: const Text('Activo'),
+            subtitle: const Text('Un negocio desactivado no cotiza ni cobra.'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ],
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: _guardando ? null : _guardar,
+          child: _guardando
+              ? const SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
+              : const Text('Guardar'),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Titulo extends StatelessWidget {
+  final String texto;
+  const _Titulo(this.texto);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: Text(texto, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+      );
+}
+
+class _Error extends StatelessWidget {
+  final String mensaje;
+  final VoidCallback reintentar;
+  const _Error(this.mensaje, this.reintentar);
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off_rounded, size: 64, color: Colores.apagado),
+            const SizedBox(height: 12),
+            Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+            const SizedBox(height: 16),
+            OutlinedButton(onPressed: reintentar, child: const Text('Reintentar')),
+          ]),
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Operadores: quién puede cobrar
+// ---------------------------------------------------------------------------------------------
+
+class PantallaOperadores extends StatefulWidget {
+  const PantallaOperadores({super.key});
+
+  @override
+  State<PantallaOperadores> createState() => _PantallaOperadoresState();
+}
+
+class _PantallaOperadoresState extends State<PantallaOperadores> {
+  late Future<(List<Operador>, List<Negocio>)> _datos = _cargar();
+
+  Future<(List<Operador>, List<Negocio>)> _cargar() async {
+    final api = TiendaScope.leer(context).api;
+    return (await api.listarOperadores(), await api.listarNegocios());
+  }
+
+  void _recargar() => setState(() => _datos = _cargar());
+
+  Future<void> _nuevo(List<Negocio> negocios) async {
+    final api = TiendaScope.leer(context).api;
+    final r = await showDialog<(String, List<String>)>(context: context, builder: (_) => _DialogoOperador(negocios));
+    if (r == null || !mounted) return;
+    try {
+      final creado = await api.crearOperador(r.$1, r.$2);
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (_) => _DialogoToken(creado.operador.nombre, creado.token));
+      _recargar();
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.mensaje)));
+    }
+  }
+
+  Future<void> _desactivar(Operador o) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('¿Quitar acceso a ${o.nombre}?'),
+        content: const Text('Su token deja de funcionar de inmediato, también en el agente de IA.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Quitar acceso')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await TiendaScope.leer(context).api.desactivarOperador(o.id);
+    _recargar();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<(List<Operador>, List<Negocio>)>(
+      future: _datos,
+      builder: (context, snap) {
+        final listo = snap.connectionState == ConnectionState.done && !snap.hasError;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Quién puede cobrar')),
+          floatingActionButton: listo
+              ? FloatingActionButton.extended(
+                  onPressed: () => _nuevo(snap.data!.$2),
+                  icon: const Icon(Icons.person_add_alt_rounded),
+                  label: const Text('Nuevo operador'),
+                )
+              : null,
+          body: !listo
+              ? (snap.hasError ? _Error(snap.error.toString(), _recargar) : const Center(child: CircularProgressIndicator()))
+              : ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 96), children: [
+                  const Text(
+                    'Cada operador tiene su propio token y solo cobra en sus negocios: no cambia precios ni cuentas. '
+                    'Úsalo también para conectar un agente de IA (MCP).',
+                    style: TextStyle(fontSize: 15, color: Colores.apagado),
+                  ),
+                  const SizedBox(height: 12),
+                  for (final o in snap.data!.$1)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        title: Text(o.nombre, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: Text(
+                          o.activo
+                              ? (snap.data!.$2.where((n) => o.negocios.contains(n.id)).map((n) => n.nombre).join(', ').ifEmpty('Sin negocios'))
+                              : 'Sin acceso',
+                        ),
+                        trailing: o.activo
+                            ? IconButton(
+                                tooltip: 'Quitar acceso', icon: const Icon(Icons.person_off_outlined), onPressed: () => _desactivar(o))
+                            : null,
+                      ),
+                    ),
+                ]),
+        );
+      },
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String otro) => isEmpty ? otro : this;
+}
+
+class _DialogoOperador extends StatefulWidget {
+  final List<Negocio> negocios;
+  const _DialogoOperador(this.negocios);
+  @override
+  State<_DialogoOperador> createState() => _DialogoOperadorState();
+}
+
+class _DialogoOperadorState extends State<_DialogoOperador> {
+  final _nombre = TextEditingController();
+  final _elegidos = <String>{};
+
+  @override
+  void dispose() {
+    _nombre.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Nuevo operador'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(controller: _nombre, decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Ana (taquilla)')),
+          const SizedBox(height: 12),
+          const Text('Puede cobrar en:', style: TextStyle(fontWeight: FontWeight.w700)),
+          for (final n in widget.negocios)
+            CheckboxListTile(
+              value: _elegidos.contains(n.id),
+              onChanged: (v) => setState(() => v == true ? _elegidos.add(n.id) : _elegidos.remove(n.id)),
+              title: Text(n.nombre),
+              contentPadding: EdgeInsets.zero,
+            ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        TextButton(
+          onPressed: () {
+            if (_nombre.text.trim().isEmpty) return;
+            Navigator.pop(context, (_nombre.text.trim(), _elegidos.toList()));
+          },
+          child: const Text('Crear'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DialogoToken extends StatelessWidget {
+  final String nombre;
+  final String token;
+  const _DialogoToken(this.nombre, this.token);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      icon: const Icon(Icons.key_rounded, size: 40, color: Colores.marca),
+      title: Text('Token de $nombre'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Cópialo ahora: no se volverá a mostrar. Úsalo como MOSTRADOR_TOKEN en el agente de IA.'),
+        const SizedBox(height: 12),
+        SelectableText(token, style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
+      ]),
+      actions: [
+        TextButton.icon(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: token));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Token copiado')));
+            }
+          },
+          icon: const Icon(Icons.copy_rounded),
+          label: const Text('Copiar'),
+        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Listo')),
+      ],
+    );
+  }
+}
