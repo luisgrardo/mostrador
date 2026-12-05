@@ -14,7 +14,7 @@ export interface Cobro {
   moneda: 'MXN';
   concepto: string;
   referencia: string | null;
-  estado: 'pendiente' | 'pagado' | 'cancelado' | 'expirado' | 'error';
+  estado: 'pendiente' | 'pagado' | 'cancelado' | 'expirado' | 'error' | 'incierto';
   alerta: string | null;
   proveedor: string;
   qr: string | null;
@@ -25,7 +25,35 @@ export interface Cobro {
   expiraEn: string;
   pagadoEn: string | null;
   canceladoEn: string | null;
+  negocioId?: string | null;
+  cotizacionId?: string | null;
   pagos: Pago[];
+}
+
+/** real: QR CoDi de verdad · simulado: backend en modo desarrollo · solo_cotizacion: sin cuenta de cobro autorizada. */
+export type ModoCobro = 'real' | 'simulado' | 'solo_cotizacion';
+
+export interface Negocio {
+  id: string;
+  nombre: string;
+  tipo: string;
+  cobro: ModoCobro;
+  destino: { modo: string; descripcion: string };
+  activo: boolean;
+  productos: { id: string; nombre: string; precio: string; activo: boolean }[];
+}
+
+export interface Cotizacion {
+  id: string;
+  negocioId: string;
+  negocio: string;
+  lineas: { productoId: string; nombre: string; cantidad: number; precioUnitario: string; subtotal: string }[];
+  total: string;
+  moneda: 'MXN';
+  concepto: string;
+  cobro: ModoCobro;
+  venceEn: string;
+  cobroId: string | null;
 }
 
 export class ErrorBackend extends Error {
@@ -39,7 +67,10 @@ export class ErrorBackend extends Error {
 }
 
 export interface ClienteBackend {
-  crearCobro(d: { monto: string; concepto: string; referencia?: string }): Promise<Cobro>;
+  listarNegocios(): Promise<Negocio[]>;
+  cotizar(d: { negocioId: string; articulos: { productoId: string; cantidad: number }[] }): Promise<Cotizacion>;
+  /** Idempotente: si la cotización ya tiene cobro, el backend lo devuelve con repetido = true. */
+  confirmar(cotizacionId: string): Promise<{ cobro: Cobro; repetido: boolean }>;
   consultarCobro(id: string): Promise<Cobro>;
   listarCobros(f: { estado?: string; limite?: number }): Promise<Cobro[]>;
   cancelarCobro(id: string): Promise<Cobro>;
@@ -75,7 +106,9 @@ export function crearClienteBackend(baseUrl: string, token: string, fetchImpl: t
 
   const id = (s: string) => encodeURIComponent(s);
   return {
-    crearCobro: (d) => llamar<Cobro>('POST', '/charges', d),
+    listarNegocios: async () => (await llamar<{ negocios: Negocio[] }>('GET', '/negocios')).negocios,
+    cotizar: (d) => llamar<Cotizacion>('POST', '/cotizaciones', d),
+    confirmar: (c) => llamar<{ cobro: Cobro; repetido: boolean }>('POST', `/cotizaciones/${id(c)}/confirmar`),
     consultarCobro: (c) => llamar<Cobro>('GET', `/charges/${id(c)}`),
     listarCobros: async (f) => {
       const qs = new URLSearchParams();

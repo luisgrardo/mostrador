@@ -2,50 +2,90 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { AddressInfo } from 'node:net';
-import { ErrorBackend, type ClienteBackend, type Cobro } from '../src/backend.js';
+import { ErrorBackend, type ClienteBackend, type Cobro, type Cotizacion, type Negocio } from '../src/backend.js';
 import { crearServidorHttp } from '../src/http.js';
-import { esquemaMonto } from '../src/monto.js';
 import { crearServidorMcp } from '../src/tools.js';
 
 function cobro(p: Partial<Cobro> = {}): Cobro {
   return {
     id: 'cob_1',
-    monto: '150.50',
+    monto: '160.00',
     moneda: 'MXN',
-    concepto: 'Mesa 4',
-    referencia: null,
+    concepto: 'Taquilla Teatro: 2 Boleto general',
+    referencia: 'cot_1',
     estado: 'pendiente',
     alerta: null,
     proveedor: 'mock',
     qr: '{"TYP":1,"IDC":"abc"}',
     idPey: 'abc',
     error: null,
-    creadoEn: '2026-12-04T18:00:00.000Z',
-    actualizadoEn: '2026-12-04T18:00:00.000Z',
-    expiraEn: '2026-12-04T18:10:00.000Z',
+    creadoEn: '2026-12-05T18:00:00.000Z',
+    actualizadoEn: '2026-12-05T18:00:00.000Z',
+    expiraEn: '2026-12-05T18:10:00.000Z',
     pagadoEn: null,
     canceladoEn: null,
+    negocioId: 'neg_1',
+    cotizacionId: 'cot_1',
     pagos: [],
     ...p,
   };
 }
 
+const taquilla: Negocio = {
+  id: 'neg_1',
+  nombre: 'Taquilla Teatro',
+  tipo: 'por_cantidad',
+  cobro: 'simulado',
+  destino: { modo: 'principal', descripcion: 'Cuenta principal del comercio' },
+  activo: true,
+  productos: [{ id: 'prd_boleto', nombre: 'Boleto general', precio: '80.00', activo: true }],
+};
+
+function cotizacion(p: Partial<Cotizacion> = {}): Cotizacion {
+  return {
+    id: 'cot_1',
+    negocioId: 'neg_1',
+    negocio: 'Taquilla Teatro',
+    lineas: [{ productoId: 'prd_boleto', nombre: 'Boleto general', cantidad: 2, precioUnitario: '80.00', subtotal: '160.00' }],
+    total: '160.00',
+    moneda: 'MXN',
+    concepto: 'Taquilla Teatro: 2 Boleto general',
+    cobro: 'simulado',
+    venceEn: '2026-12-05T18:10:00.000Z',
+    cobroId: null,
+    ...p,
+  };
+}
+
 /** Backend falso que registra las llamadas. */
-function backendFalso() {
+function backendFalso(opc: { confirmar?: ClienteBackend['confirmar']; cobroModo?: Cotizacion['cobro'] } = {}) {
   const llamadas: { op: string; args: unknown }[] = [];
   const b: ClienteBackend = {
-    async crearCobro(d) {
-      llamadas.push({ op: 'crear', args: d });
-      return cobro({ monto: d.monto, concepto: d.concepto, referencia: d.referencia ?? null });
+    async listarNegocios() {
+      llamadas.push({ op: 'negocios', args: null });
+      return [taquilla];
     },
+    async cotizar(d) {
+      llamadas.push({ op: 'cotizar', args: d });
+      if (d.articulos.some((a) => a.productoId === 'prd_x')) {
+        throw new ErrorBackend(404, 'PRODUCTO_NO_ENCONTRADO', 'El producto prd_x no está en el catálogo. Disponibles: Boleto general (prd_boleto).');
+      }
+      return cotizacion({ cobro: opc.cobroModo ?? 'simulado' });
+    },
+    confirmar:
+      opc.confirmar ??
+      (async (id) => {
+        llamadas.push({ op: 'confirmar', args: id });
+        return { cobro: cobro(), repetido: false };
+      }),
     async consultarCobro(id) {
       llamadas.push({ op: 'consultar', args: id });
       if (id === 'cob_x') throw new ErrorBackend(404, 'COBRO_NO_ENCONTRADO', 'No existe el cobro cob_x');
-      return cobro({ id, estado: 'pagado', pagadoEn: '2026-12-04T18:01:00.000Z' });
+      return cobro({ id, estado: 'pagado', pagadoEn: '2026-12-05T18:01:00.000Z' });
     },
     async listarCobros(f) {
       llamadas.push({ op: 'listar', args: f });
-      return [cobro({ estado: 'pagado' }), cobro({ id: 'cob_2', monto: '49.50', estado: 'pagado' }), cobro({ id: 'cob_3' })];
+      return [cobro({ estado: 'pagado' }), cobro({ id: 'cob_2', monto: '40.00', estado: 'pagado' }), cobro({ id: 'cob_3' })];
     },
     async cancelarCobro(id) {
       llamadas.push({ op: 'cancelar', args: id });
@@ -72,48 +112,101 @@ async function conectar(backend: ClienteBackend) {
 }
 
 const texto = (r: any) => r.content.find((c: any) => c.type === 'text')?.text as string;
-
-describe('esquemaMonto', () => {
-  it.each([
-    ['150', '150.00'],
-    ['150.5', '150.50'],
-    [150.5, '150.50'],
-    ['0.01', '0.01'],
-  ])('normaliza %j a %s', (e, s) => {
-    expect(esquemaMonto.parse(e)).toBe(s);
-  });
-
-  it.each([[0], ['0'], [-1], ['-1'], ['1.001'], [1.005], ['abc'], ['1e2'], ['1000000.01'], [null]])('rechaza %j', (e) => {
-    expect(esquemaMonto.safeParse(e).success).toBe(false);
-  });
-});
+const HERRAMIENTAS = ['cancelar_cobro', 'confirmar_cobro', 'consultar_cobro', 'cotizar', 'listar_cobros', 'listar_negocios'];
 
 describe('herramientas MCP', () => {
-  it('expone las 4 herramientas con descripción en español', async () => {
+  it('expone el flujo cotizar/confirmar y ya no acepta montos libres', async () => {
     const c = await conectar(backendFalso().b);
     const { tools } = await c.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['cancelar_cobro', 'consultar_cobro', 'crear_cobro', 'listar_cobros']);
+    expect(tools.map((t) => t.name).sort()).toEqual(HERRAMIENTAS);
     for (const t of tools) expect(t.description!.length).toBeGreaterThan(60);
+    // Ninguna herramienta recibe un monto: el importe lo calcula el backend.
+    for (const t of tools) expect(Object.keys((t.inputSchema as any).properties ?? {})).not.toContain('monto');
   });
 
-  it('crear_cobro normaliza el monto, devuelve id, estado y QR como imagen', async () => {
+  it('listar_negocios muestra catálogo con ids y modo de cobro', async () => {
+    const c = await conectar(backendFalso().b);
+    const r: any = await c.callTool({ name: 'listar_negocios', arguments: {} });
+    expect(texto(r)).toContain('Boleto general: $80.00 (productoId prd_boleto)');
+    expect(texto(r)).toContain('SIMULADO');
+    expect(r.structuredContent.negocios[0]).toMatchObject({ id: 'neg_1', cobro: 'simulado' });
+  });
+
+  it('cotizar pasa productos y cantidades, y pide confirmación antes de cobrar', async () => {
     const { b, llamadas } = backendFalso();
     const c = await conectar(b);
-    const r: any = await c.callTool({ name: 'crear_cobro', arguments: { monto: 150.5, concepto: 'Mesa 4', referencia: '4' } });
+    const r: any = await c.callTool({
+      name: 'cotizar',
+      arguments: { negocioId: 'neg_1', articulos: [{ productoId: 'prd_boleto', cantidad: 2 }] },
+    });
+    expect(llamadas.at(-1)).toEqual({ op: 'cotizar', args: { negocioId: 'neg_1', articulos: [{ productoId: 'prd_boleto', cantidad: 2 }] } });
+    expect(texto(r)).toContain('2 × Boleto general a $80.00 = $160.00');
+    expect(texto(r)).toContain('confirmación explícita');
+    expect(r.structuredContent.total).toBe('160.00');
+  });
+
+  it('cotizar en un negocio sin cuenta lo marca como solo cotización', async () => {
+    const c = await conectar(backendFalso({ cobroModo: 'solo_cotizacion' }).b);
+    const r: any = await c.callTool({
+      name: 'cotizar',
+      arguments: { negocioId: 'neg_1', articulos: [{ productoId: 'prd_boleto', cantidad: 1 }] },
+    });
+    expect(texto(r)).toContain('SOLO COTIZACIÓN');
+    expect(texto(r)).not.toContain('confirmar_cobro con este');
+  });
+
+  it.each([[0], [-1], [1.5]])('cotizar rechaza cantidad %j sin llamar al backend', async (cantidad) => {
+    const { b, llamadas } = backendFalso();
+    const c = await conectar(b);
+    const r: any = await c.callTool({ name: 'cotizar', arguments: { negocioId: 'neg_1', articulos: [{ productoId: 'prd_boleto', cantidad }] } });
+    expect(r.isError).toBe(true);
+    expect(llamadas).toHaveLength(0);
+  });
+
+  it('cotizar con un producto inexistente devuelve los disponibles', async () => {
+    const c = await conectar(backendFalso().b);
+    const r: any = await c.callTool({ name: 'cotizar', arguments: { negocioId: 'neg_1', articulos: [{ productoId: 'prd_x', cantidad: 1 }] } });
+    expect(r.isError).toBe(true);
+    expect(texto(r)).toContain('Boleto general (prd_boleto)');
+  });
+
+  it('confirmar_cobro devuelve el cobro y el QR como imagen', async () => {
+    const c = await conectar(backendFalso().b);
+    const r: any = await c.callTool({ name: 'confirmar_cobro', arguments: { cotizacionId: 'cot_1' } });
     expect(r.isError).toBeFalsy();
-    expect(llamadas[0]).toEqual({ op: 'crear', args: { monto: '150.50', concepto: 'Mesa 4', referencia: '4' } });
-    expect(r.structuredContent).toMatchObject({ id: 'cob_1', estado: 'pendiente', monto: '150.50', qr: expect.any(String) });
+    expect(r.structuredContent).toMatchObject({ id: 'cob_1', estado: 'pendiente', monto: '160.00', repetido: false });
     const img = r.content.find((x: any) => x.type === 'image');
     expect(img.mimeType).toBe('image/png');
     expect(Buffer.from(img.data, 'base64').subarray(1, 4).toString()).toBe('PNG');
   });
 
-  it.each([[0], [-5], ['12.345'], ['gratis']])('crear_cobro rechaza monto %j sin llamar al backend', async (monto) => {
-    const { b, llamadas } = backendFalso();
-    const c = await conectar(b);
-    const r: any = await c.callTool({ name: 'crear_cobro', arguments: { monto, concepto: 'X' } });
+  it('confirmar_cobro repetido avisa que no se generó otro QR', async () => {
+    const c = await conectar(backendFalso({ confirmar: async () => ({ cobro: cobro(), repetido: true }) }).b);
+    const r: any = await c.callTool({ name: 'confirmar_cobro', arguments: { cotizacionId: 'cot_1' } });
+    expect(texto(r)).toContain('no se generó otro QR');
+    expect(r.structuredContent.repetido).toBe(true);
+  });
+
+  it('confirmar_cobro incierto: sin QR y con instrucción de no reintentar', async () => {
+    const incierto = cobro({ estado: 'incierto', qr: null, idPey: null, error: { codigo: 'PEY_INALCANZABLE', mensaje: '...' } });
+    const c = await conectar(backendFalso({ confirmar: async () => ({ cobro: incierto, repetido: false }) }).b);
+    const r: any = await c.callTool({ name: 'confirmar_cobro', arguments: { cotizacionId: 'cot_1' } });
+    expect(r.isError).toBeFalsy();
+    expect(texto(r)).toContain('NO vuelvas a intentarlo');
+    expect(r.content.find((x: any) => x.type === 'image')).toBeUndefined();
+  });
+
+  it('confirmar_cobro informa errores del backend (p. ej. negocio sin cuenta)', async () => {
+    const c = await conectar(
+      backendFalso({
+        confirmar: async () => {
+          throw new ErrorBackend(409, 'NEGOCIO_SOLO_COTIZACION', 'Taquilla no tiene una cuenta de cobro autorizada');
+        },
+      }).b,
+    );
+    const r: any = await c.callTool({ name: 'confirmar_cobro', arguments: { cotizacionId: 'cot_1' } });
     expect(r.isError).toBe(true);
-    expect(llamadas).toHaveLength(0);
+    expect(texto(r)).toContain('NEGOCIO_SOLO_COTIZACION');
   });
 
   it('consultar_cobro informa el estado y los errores del backend', async () => {
@@ -163,7 +256,7 @@ describe('transporte HTTP', () => {
       });
       expect(con.status).toBe(200);
       const json: any = await con.json();
-      expect(json.result.tools).toHaveLength(4);
+      expect(json.result.tools).toHaveLength(HERRAMIENTAS.length);
     } finally {
       http.close();
     }
