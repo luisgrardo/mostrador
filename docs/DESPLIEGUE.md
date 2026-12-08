@@ -40,16 +40,21 @@ En esa misma pantalla, **Webhook Logs** muestra cada intento de entrega y la res
 Los secretos se guardan cifrados en Fly. No van en `fly.toml` ni en el repositorio.
 Ejecútalo en tu terminal; no pegues tus llaves en chats ni en issues.
 
+Desde la carpeta `backend`, este bloque toma la API key de `backend/.env` y te pide el `whsec_` sin
+mostrarlo. Así nada queda en el historial de PowerShell:
+
 ```powershell
+$app   = "mostrador-tunegocio"
+$key   = (Select-String -Path .env -Pattern '^PEY_API_KEY=(.+)$').Matches[0].Groups[1].Value.Trim().Trim('"')
+$whsec = [Net.NetworkCredential]::new('', (Read-Host "Secreto whsec_ del portal" -AsSecureString)).Password
 $token = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-fly secrets set --app mostrador-tunegocio `
-  PEY_API_KEY="<tu API key de pey>" `
-  PEY_WEBHOOK_SECRET="<whsec_... del paso 2>" `
-  MOSTRADOR_TOKEN="$token" `
-  PUBLIC_URL="https://mostrador-tunegocio.fly.dev"
+fly secrets set --app $app PEY_API_KEY="$key" PEY_WEBHOOK_SECRET="$whsec" MOSTRADOR_TOKEN="$token" PUBLIC_URL="https://$app.fly.dev"
+Set-Clipboard $token
+Remove-Variable key, whsec, token
 ```
 
-Guarda `$token` en tu gestor de contraseñas. La app y el MCP lo usan para entrar.
+El `MOSTRADOR_TOKEN` queda copiado en el portapapeles: guárdalo en tu gestor de contraseñas. La app y
+el MCP lo usan para entrar.
 Si cobras a una cuenta CoDi distinta de la ligada a la API key, agrega `PEY_BANK_ACCOUNT_ID`.
 
 ## 4. Desplegar y verificar
