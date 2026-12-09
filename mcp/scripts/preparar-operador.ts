@@ -1,6 +1,6 @@
 /**
  * Prepara en el backend (producción) lo que usa el jurado del hackatón por MCP:
- *   - negocio "Prueba" con un solo producto "Boleto de prueba" a $1.00, cobrando a la cuenta principal;
+ *   - negocio "Prueba" con un solo producto "Boleto de prueba" a $0.01, cobrando a la cuenta principal;
  *   - operador "Operador de prueba" con acceso SOLO a ese negocio.
  *
  * Usa el token de DUEÑO del backend, que debe estar en $env:MOSTRADOR_TOKEN (nunca en el repo).
@@ -46,8 +46,8 @@ if (yo.rol !== 'admin' && yo.principal?.rol !== 'admin') {
   process.exit(2);
 }
 
-// 1. Negocio "Prueba" con un solo boleto de $1.00.
-const PRODUCTO = { nombre: 'Boleto de prueba', precio: '1.00' };
+// 1. Negocio "Prueba" con un solo boleto de $0.01.
+const PRODUCTO = { nombre: 'Boleto de prueba', precio: '0.01' };
 const { negocios } = await api<{ negocios: any[] }>('GET', '/negocios');
 let prueba = negocios.find((n) => n.nombre === 'Prueba');
 if (!prueba) {

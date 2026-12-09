@@ -64,7 +64,7 @@ npm run http      # POST http://localhost:8787/mcp con Authorization: Bearer <MC
 ```
 
 Publicado en **https://mostrador-mcp.fly.dev/mcp** (`Dockerfile` y `fly.toml` de esta carpeta; guía en
-`docs/DESPLIEGUE.md`, sección 7). Responde 401 sin token válido, 405 a GET y 429 al pasar el límite.
+`docs/DESPLIEGUE.md`, sección 8). Responde 401 sin token válido, 405 a GET y 429 al pasar el límite.
 
 ```bash
 claude mcp add --transport http mostrador https://mostrador-mcp.fly.dev/mcp --header "Authorization: Bearer <TOKEN>"

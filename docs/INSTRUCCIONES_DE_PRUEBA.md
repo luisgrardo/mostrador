@@ -9,7 +9,7 @@ Hay dos formas de probar Mostrador:
 
 - Node.js 20 o más reciente.
 - Flutter 3.29 o más reciente, solo si vas a compilar la app (para A puedes usar el APK incluido).
-- Para A: un celular con la app de un banco que acepte CoDi y $1.00 MXN.
+- Para A: un celular con la app de un banco que acepte CoDi y $0.01 MXN.
 
 ## A. Prueba en producción (CoDi real)
 
@@ -36,7 +36,7 @@ curl https://mostrador.fly.dev/health
 1. Instala el APK y ábrelo.
 2. En **Ajustes** escribe la URL y el token y pulsa **Probar conexión**. Debe decir
    *Modo de cobro: pey (producción)*.
-3. Toca la mesa **Para llevar** → pestaña **Postres** → **Prueba CoDi $1** → **Cobrar**.
+3. Toca la mesa **Para llevar** → pestaña **Postres** → **Prueba CoDi $0.01** → **Cobrar**.
 4. Aparece el QR CoDi a pantalla completa con el monto y la cuenta regresiva.
 5. Escanéalo con la app de tu banco (opción CoDi o "Cobrar/Pagar con QR") y paga.
 6. En segundos la app cambia sola a **PAGADO**, con sonido, vibración y comprobante. El comprobante
@@ -52,7 +52,7 @@ entera al instante por SSE.
 
 El MCP está publicado en `https://mostrador-mcp.fly.dev/mcp`. Usa el **token MCP del jurado**, que se
 entrega por el canal privado del portal y no está en el repositorio. Ese token solo alcanza el negocio
-**Prueba** (un *Boleto de prueba* de $1.00): no ve las mesas ni otros negocios.
+**Prueba** (un *Boleto de prueba* de $0.01): no ve las mesas ni otros negocios.
 
 **Claude Code:**
 
@@ -78,7 +78,7 @@ claude mcp add --transport http mostrador https://mostrador-mcp.fly.dev/mcp --he
 
 Prueba:
 
-1. *"En Prueba, cobra un boleto."* El agente usa `listar_negocios` y `cotizar` y muestra **$1.00**,
+1. *"En Prueba, cobra un boleto."* El agente usa `listar_negocios` y `cotizar` y muestra **$0.01**,
    calculado por el servidor.
 2. Responde *"sí"*. Solo entonces llama a `confirmar_cobro`, que devuelve el QR como imagen.
 3. Paga con tu banco y pregunta *"¿ya pagaron?"*: `consultar_cobro` muestra *pagado*.

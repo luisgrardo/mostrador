@@ -7,7 +7,7 @@ privado del portal; no van en el repositorio.**
 |---|---|
 | Backend | `https://mostrador.fly.dev` (salud: `/health` → `"proveedor":"pey"`) |
 | Servidor MCP | `https://mostrador-mcp.fly.dev/mcp` (HTTP, sin sesiones) |
-| Usuario | **Operador de prueba** (rol operador), con acceso solo al negocio **Prueba** (*Boleto de prueba*, $1.00) |
+| Usuario | **Operador de prueba** (rol operador), con acceso solo al negocio **Prueba** (*Boleto de prueba*, $0.01) |
 | Token MCP del jurado | `<TOKEN_JURADO>` (valor de `MCP_HTTP_TOKEN`, en `.secrets/mcp-http-token.txt`) |
 | App Android | APK en *Releases* o enlace de Google Play Beta (tester: david@mipey.mx) |
 | Instrucciones | `docs/INSTRUCCIONES_DE_PRUEBA.md`, sección A3 |
@@ -19,7 +19,7 @@ claude mcp add --transport http mostrador https://mostrador-mcp.fly.dev/mcp --he
 ```
 
 Qué puede hacer el jurado con ese token: listar el negocio Prueba, cotizar, confirmar un cobro real
-de $1.00 (genera un QR CoDi), consultarlo, listarlo y cancelarlo. No ve las mesas, otros negocios ni
+de $0.01 (genera un QR CoDi), consultarlo, listarlo y cancelarlo. No ve las mesas, otros negocios ni
 sus cobros, y no puede cobrar montos libres ni cambiar la configuración. Límite: 60 peticiones por minuto.
 
 ## Revocar el acceso

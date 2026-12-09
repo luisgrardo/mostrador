@@ -38,7 +38,7 @@
       "productos": [
         { "id": "flan", "nombre": "Flan napolitano", "precio": "55.00" },
         { "id": "churros", "nombre": "Churros (3)", "precio": "48.00" },
-        { "id": "prueba-1", "nombre": "Prueba CoDi $1", "precio": "1.00", "descripcion": "Para la prueba de $1 en producción" }
+        { "id": "prueba-1", "nombre": "Prueba CoDi $0.01", "precio": "0.01", "descripcion": "Prueba en producción con la cuenta de pruebas de pey" }
       ]
     }
   ]

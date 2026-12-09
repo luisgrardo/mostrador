@@ -76,9 +76,49 @@ ni el token.
 - **MCP**: `MOSTRADOR_URL=https://mostrador.fly.dev` y `MOSTRADOR_TOKEN=<token>`
   (ver `mcp/README.md`).
 
-## 6. Prueba de $1 en producción
+## 6. Cuenta de pruebas de pey (mientras la cuenta propia se activa)
 
-1. En la app abre "Para llevar" → Postres → **Prueba CoDi $1** → Cobrar.
+Registrar una cuenta CoDi propia tarda unos 5 días hábiles con Banxico. Mientras tanto, pey publica una
+**cuenta de pruebas** que se activa de inmediato:
+<https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/>.
+
+> Lo que se paga a esa cuenta **no se devuelve**, porque es de pey y no del comercio. Por eso todas las
+> pruebas son de **$0.01**. Mientras se usa, el dinero de prueba no llega a la cuenta del comercio.
+
+Cada API key se liga a **una** cuenta CoDi y admite **un** webhook. Para cambiar de cuenta se usa una
+API key nueva, no se edita la que ya existe:
+
+1. En el portal, **Finanzas** → crea una cuenta de pago **codi** con la CLABE y el nombre de la
+   cuenta de pruebas que muestra la guía de pey.
+2. **Desarrollador** → **Crear API Key** → vincúlala a esa cuenta de pruebas.
+3. En el engrane de la key nueva, crea el webhook `https://mostrador.fly.dev/webhooks/pey` y copia
+   su `whsec_`.
+4. Pon la key nueva y su `whsec_` en `backend/.env` (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`) y cárgalas
+   en Fly desde `backend`. El `MOSTRADOR_TOKEN` no cambia:
+
+   ```powershell
+   $leer = { param($k) (Select-String -Path .env -Pattern "^$k=(.+)$").Matches[0].Groups[1].Value.Trim().Trim('"') }
+   $key = & $leer PEY_API_KEY; $whsec = & $leer PEY_WEBHOOK_SECRET
+   fly secrets set --app mostrador PEY_API_KEY="$key" PEY_WEBHOOK_SECRET="$whsec"
+   Remove-Variable key, whsec
+   ```
+
+5. Comprueba que **no** exista `PEY_BANK_ACCOUNT_ID` (`fly secrets list --app mostrador`). Si existe,
+   el cobro iría a esa cuenta y no a la ligada a la key.
+
+**Volver a la cuenta propia** cuando el portal la muestre **Activa**: repite los pasos 3 a 5 con la
+API key ligada a tu cuenta. El webhook de esa key ya apunta a la misma URL; si lo borraste, créalo de
+nuevo. Después:
+
+- sube los precios de prueba a montos normales;
+- ajusta el tope `MAX_COBRO`;
+- desactiva la key de pruebas en el portal.
+
+Los cobros pendientes que se crearon con la otra key solo expiran; no hay que migrar nada.
+
+## 7. Prueba de $0.01 en producción
+
+1. En la app abre "Para llevar" → Postres → **Prueba CoDi $0.01** → Cobrar.
 2. Escanea el QR con la app de tu banco (CoDi) y paga.
 3. La app debe pasar a **PAGADO**. En `fly logs` aparece `webhook de pago procesado` y en el portal
    de pey, en Webhook Logs, la respuesta 200.
@@ -86,7 +126,7 @@ ni el token.
 Si no llega el webhook, la conciliación consulta pey cada 20 s (`RECONCILE_INTERVAL_SECONDS`) y marca
 el pago de todos modos.
 
-## 7. Publicar el MCP
+## 8. Publicar el MCP
 
 El MCP corre como **segunda app de Fly** (`mostrador-mcp`, sin volumen), con `mcp/Dockerfile` y
 `mcp/fly.toml`. Llama al backend con el token de un **operador** y pide a sus clientes un token propio
@@ -99,7 +139,7 @@ El MCP corre como **segunda app de Fly** (`mostrador-mcp`, sin volumen), con `mc
    fly apps create mostrador-mcp --org personal
    ```
 
-2. Crea el negocio **Prueba** (un *Boleto de prueba* de $1.00) y el **Operador de prueba**, que solo
+2. Crea el negocio **Prueba** (un *Boleto de prueba* de $0.01) y el **Operador de prueba**, que solo
    tiene acceso a ese negocio. El script usa el token de dueño del backend desde tu terminal y guarda
    los tokens nuevos en `.secrets/` (ignorada por git). Solo muestra sus últimos 4 caracteres:
 
