@@ -32,3 +32,6 @@ app/android/key.properties
 *.iml
 .DS_Store
 Thumbs.db
+
+# Copias locales de tokens (nunca se suben)
+.secrets/
