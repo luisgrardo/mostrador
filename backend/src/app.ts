@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z, ZodError } from 'zod';
-import { ESTADOS, ServicioCobros, type Cobro } from './charges.js';
+import { CANALES, ESTADOS, ServicioCobros, type Cobro } from './charges.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
@@ -24,6 +24,7 @@ export interface Dependencias {
     CORS_ORIGINS?: string;
     MAX_COBRO?: string;
     COBROS_ACTIVOS?: '0' | '1';
+    PUBLIC_URL?: string;
   };
   db: Db;
   /** Recibe el logger de Fastify para que el cliente de pey registre requestIds. */
@@ -126,6 +127,7 @@ export function construirApp(d: Dependencias) {
       expiracionSegundos: d.config.CHARGE_EXPIRATION_SECONDS,
       maxCentavos: d.config.MAX_COBRO ? aCentavos(d.config.MAX_COBRO) : undefined,
       cobrosActivos: d.config.COBROS_ACTIVOS !== '0',
+      urlPublica: d.config.PUBLIC_URL,
     },
     d.ahora,
   );
@@ -164,7 +166,7 @@ export function construirApp(d: Dependencias) {
 
   app.addHook('onRequest', async (req) => {
     const ruta = req.routeOptions.url ?? req.url;
-    if (ruta === '/health' || ruta === '/webhooks/pey') return;
+    if (ruta === '/health' || ruta === '/webhooks/pey' || ruta === '/pago/listo' || ruta === '/pago/regreso') return;
     const auth = req.headers.authorization ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
     if (token && timingSafeEqual(hash(token), tokenEsperado)) {
@@ -273,7 +275,8 @@ export function construirApp(d: Dependencias) {
 
   // Confirmar: genera el QR una sola vez por cotización (repetir devuelve el mismo cobro).
   app.post<{ Params: { id: string } }>('/cotizaciones/:id/confirmar', async (req, reply) => {
-    const r = await negocios.confirmar(req.principal, req.params.id);
+    const { canal } = z.object({ canal: z.enum(CANALES).optional() }).parse(req.body ?? {});
+    const r = await negocios.confirmar(req.principal, req.params.id, canal);
     const status = r.repetido ? 200 : r.cobro.estado === 'incierto' ? 202 : 201;
     return reply.status(status).send(r);
   });
@@ -292,6 +295,26 @@ export function construirApp(d: Dependencias) {
     soloAdmin(req);
     return negocios.desactivarOperador(req.params.id);
   });
+
+  // Páginas a las que pey regresa al cliente tras la liga de pago. No marcan nada como pagado:
+  // el pago solo se confirma con el webhook firmado o con la conciliación contra pey.
+  const pagina = (titulo: string, texto: string) =>
+    `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<title>${titulo}</title><style>body{font-family:system-ui,sans-serif;background:#F6F4EF;color:#1C1B19;display:grid;place-items:center;` +
+    `min-height:100vh;margin:0}main{max-width:26rem;padding:2rem;text-align:center}h1{color:#0E7C5A}</style></head>` +
+    `<body><main><h1>${titulo}</h1><p>${texto}</p></main></body></html>`;
+  app.get('/pago/listo', async (_req, reply) =>
+    reply
+      .type('text/html; charset=utf-8')
+      .header('Cache-Control', 'no-store')
+      .send(pagina('Gracias', 'Recibimos tu regreso desde pey. El negocio verá el pago en cuanto pey lo confirme. Ya puedes cerrar esta página.')),
+  );
+  app.get('/pago/regreso', async (_req, reply) =>
+    reply
+      .type('text/html; charset=utf-8')
+      .header('Cache-Control', 'no-store')
+      .send(pagina('Pago no completado', 'No se hizo ningún cargo desde esta página. Si quieres pagar, vuelve a abrir la liga que te enviaron.')),
+  );
 
   app.post('/webhooks/pey', async (req, reply) => {
     const r = webhooks.procesar(req.rawBody ?? '', req.headers);

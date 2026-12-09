@@ -1,6 +1,6 @@
 import { ErrorMostrador, PeyApiError, mapearErrorPey } from '../errors.js';
 import { aNumeroPey, desdeNumeroPey } from '../money.js';
-import type { CrearQrEntrada, CuentaDestino, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
+import type { CrearLigaEntrada, CrearQrEntrada, CuentaDestino, LigaCreada, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
 
 export interface LoggerMinimo {
   info(obj: object, msg?: string): void;
@@ -102,6 +102,35 @@ export class PeyProvider implements PaymentProvider {
     }
   }
 
+  async crearLiga(e: CrearLigaEntrada): Promise<LigaCreada> {
+    try {
+      const { data, requestId } = await this.client.request<{ id: string; url: string }>('POST', '/payment-link/create', {
+        amount: aNumeroPey(e.amountCents),
+        successUrl: e.successUrl,
+        backUrl: e.backUrl,
+        hasTip: false,
+        isMultiplePayments: false,
+        clientReferenceId: e.clientReferenceId,
+        metadata: e.metadata,
+      });
+      if (!data?.id || !data?.url) {
+        throw new ErrorMostrador(502, 'RESPUESTA_PEY_INVALIDA', 'pey respondió sin id o url al crear la liga', requestId, true);
+      }
+      return { providerRef: data.id, url: data.url, requestId };
+    } catch (err) {
+      throw err instanceof PeyApiError ? mapearErrorPey(err) : err;
+    }
+  }
+
+  async pagosDeLiga(providerRef: string): Promise<PagoProveedor[]> {
+    try {
+      const { data } = await this.client.request<{ transactions?: any[] }>('GET', `/payment-link/${encodeURIComponent(providerRef)}`);
+      return (data.transactions ?? []).map((t) => aPagoDeLiga(t));
+    } catch (err) {
+      throw err instanceof PeyApiError ? mapearErrorPey(err) : err;
+    }
+  }
+
   async verificarCuenta(bankAccountId: string): Promise<CuentaDestino> {
     try {
       const { data } = await this.client.request<{ id: string; alias?: string; clabe?: string; codiStatus?: string }>(
@@ -155,4 +184,18 @@ export class PeyProvider implements PaymentProvider {
       throw err instanceof PeyApiError ? mapearErrorPey(err) : err;
     }
   }
+}
+
+/**
+ * Transacción pagada de una liga (respuesta de GET /payment-link/{id} y webhook payment_link.status_updated).
+ * Se concilia con el monto base: sin propina ni la comisión que paga el cliente con tarjeta.
+ */
+export function aPagoDeLiga(t: any): PagoProveedor {
+  return {
+    transactionId: String(t.transactionId),
+    status: 'PAID',
+    amountCents: desdeNumeroPey(Number(t.amountBreakdown?.base ?? t.amount)),
+    paidAt: typeof t.datePaid === 'number' ? t.datePaid * 1000 : undefined,
+    trackingKey: t.metadata?.trackingKey,
+  };
 }

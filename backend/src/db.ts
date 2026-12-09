@@ -62,6 +62,16 @@ function migrar(db: Db): void {
   if (version < 2) migrarV2(db);
   if (version < 3) migrarV3(db);
   if (version < 4) migrarV4(db);
+  if (version < 5) migrarV5(db);
+}
+
+/** v5: canal del cobro (QR en mostrador o liga de pago para compartir) y la URL de la liga. */
+function migrarV5(db: Db): void {
+  db.transaction(() => {
+    db.exec("ALTER TABLE charges ADD COLUMN canal TEXT NOT NULL DEFAULT 'qr' CHECK (canal IN ('qr', 'liga'))");
+    db.exec('ALTER TABLE charges ADD COLUMN liga_url TEXT');
+    db.pragma('user_version = 5');
+  })();
 }
 
 /** v4: giro del negocio (solo cambia el vocabulario de la app). */

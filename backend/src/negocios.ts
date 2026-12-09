@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { Cobro, ServicioCobros } from './charges.js';
+import type { Canal, Cobro, ServicioCobros } from './charges.js';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
 import { MAX_CENTAVOS, aCentavos, aTexto } from './money.js';
@@ -471,7 +471,8 @@ export class ServicioNegocios {
    * Genera el QR de una cotización que el operador ya confirmó. Idempotente: si la cotización
    * ya tiene cobro (pendiente, pagado, incierto…), lo devuelve sin llamar a pey otra vez.
    */
-  async confirmar(p: Principal, cid: string): Promise<{ cobro: Cobro; repetido: boolean }> {
+  /** canal liga: liga de pago de pey para compartir. Solo con la cuenta principal (pey no deja elegir cuenta en ligas). */
+  async confirmar(p: Principal, cid: string, canal: Canal = 'qr'): Promise<{ cobro: Cobro; repetido: boolean }> {
     const f = this.filaCotizacion(p, cid);
     if (f.cobro_id) return { cobro: this.cobros.obtener(f.cobro_id), repetido: true };
     if (f.expires_at <= this.ahora()) {
@@ -486,10 +487,17 @@ export class ServicioNegocios {
         `${n.nombre} no tiene una cuenta de cobro autorizada: la cotización es solo informativa y no se puede generar un QR.`,
       );
     }
+    if (canal === 'liga' && n.destino_modo !== 'principal') {
+      throw new ErrorMostrador(
+        409,
+        'LIGA_SOLO_CUENTA_PRINCIPAL',
+        `${n.nombre} cobra a otra cuenta, y las ligas de pago de pey siempre depositan en la cuenta principal. Cobra con QR.`,
+      );
+    }
     try {
       const cobro = await this.cobros.crear(
         { monto: aTexto(f.total_cents), concepto: f.concepto, referencia: f.referencia ?? f.id },
-        { negocioId: n.id, cotizacionId: f.id, bankAccountId: n.destino_bank_account_id ?? undefined },
+        { negocioId: n.id, cotizacionId: f.id, bankAccountId: n.destino_bank_account_id ?? undefined, canal },
       );
       return { cobro, repetido: false };
     } catch (err) {

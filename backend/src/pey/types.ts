@@ -5,6 +5,13 @@ export interface PaymentProvider {
   crearQr(entrada: CrearQrEntrada): Promise<QrCreado>;
   /** Pagos recibidos por un QR (para conciliar si se perdió un webhook). */
   pagosDeQr(providerRef: string): Promise<PagoProveedor[]>;
+  /**
+   * Crea una liga de pago de un solo pago (POST /payment-link/create). pey no acepta cuenta destino:
+   * el dinero va a la cuenta principal ligada a la API key. La liga no vence ni se anula por API.
+   */
+  crearLiga(entrada: CrearLigaEntrada): Promise<LigaCreada>;
+  /** Pagos de una liga (GET /payment-link/{id}), para conciliar si se perdió un webhook. */
+  pagosDeLiga(providerRef: string): Promise<PagoProveedor[]>;
   /** Consulta una cuenta CoDi destino; falla si no existe o es de otra API key. */
   verificarCuenta(bankAccountId: string): Promise<CuentaDestino>;
 }
@@ -30,6 +37,23 @@ export interface CrearQrEntrada {
   metadata: Record<string, string>;
   /** Cuenta CoDi destino; sin valor, la configurada en el servidor o la ligada a la API key. */
   bankAccountId?: string;
+}
+
+export interface CrearLigaEntrada {
+  amountCents: number;
+  /** HTTPS: a dónde vuelve el cliente al pagar o al regresar. No prueban el pago. */
+  successUrl: string;
+  backUrl: string;
+  /** Nuestro id de cobro; pey lo regresa en el webhook. */
+  clientReferenceId: string;
+  metadata: Record<string, string>;
+}
+
+export interface LigaCreada {
+  /** id (ULID) de la liga en pey. */
+  providerRef: string;
+  url: string;
+  requestId?: string;
 }
 
 export interface QrCreado {

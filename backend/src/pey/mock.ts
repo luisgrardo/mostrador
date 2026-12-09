@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Webhook } from 'standardwebhooks';
 import { aNumeroPey } from '../money.js';
 import { ErrorMostrador } from '../errors.js';
-import type { CrearQrEntrada, CuentaDestino, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
+import type { CrearLigaEntrada, CrearQrEntrada, CuentaDestino, LigaCreada, PagoProveedor, PaymentProvider, QrCreado } from './types.js';
 
 /** Entrega un webhook firmado (por defecto, POST HTTP al propio backend). */
 export type EntregaWebhook = (cuerpo: string, headers: Record<string, string>) => Promise<void>;
@@ -20,6 +20,7 @@ interface QrMock {
 export class MockProvider implements PaymentProvider {
   readonly nombre = 'mock' as const;
   private readonly qrs = new Map<string, QrMock>();
+  private readonly ligas = new Map<string, { entrada: CrearLigaEntrada; pagos: PagoProveedor[] }>();
   private readonly firmador: Webhook;
   private readonly timers = new Set<NodeJS.Timeout>();
 
@@ -51,6 +52,59 @@ export class MockProvider implements PaymentProvider {
       qrString: JSON.stringify({ TYP: 1, v: '01', ic: 0, IDC: idc, MOCK: true }),
       requestId: `mock-${randomUUID()}`,
     };
+  }
+
+  async crearLiga(e: CrearLigaEntrada): Promise<LigaCreada> {
+    const id = `01MOCKLIGA${randomBytes(8).toString('hex').toUpperCase()}`;
+    this.ligas.set(id, { entrada: e, pagos: [] });
+    if (this.pagarTrasSegundos > 0) {
+      const t = setTimeout(() => {
+        this.timers.delete(t);
+        this.simularPagoLiga(id).catch(() => {});
+      }, this.pagarTrasSegundos * 1000);
+      t.unref();
+      this.timers.add(t);
+    }
+    // NO es una liga pagable: solo desarrollo.
+    return { providerRef: id, url: `https://mock.pey.invalid/payment-link/${id}`, requestId: `mock-${randomUUID()}` };
+  }
+
+  async pagosDeLiga(providerRef: string): Promise<PagoProveedor[]> {
+    return [...(this.ligas.get(providerRef)?.pagos ?? [])];
+  }
+
+  /** Simula el pago de una liga y envía el webhook payment_link.status_updated firmado. */
+  async simularPagoLiga(providerRef: string, opc: { enviarWebhook?: boolean } = {}): Promise<PagoProveedor> {
+    const liga = this.ligas.get(providerRef);
+    if (!liga) throw new Error(`Liga mock ${providerRef} no existe`);
+    const pago: PagoProveedor = {
+      transactionId: `01MOCK${randomBytes(10).toString('hex').toUpperCase()}`,
+      status: 'PAID',
+      amountCents: liga.entrada.amountCents,
+      paidAt: this.ahora(),
+    };
+    liga.pagos.push(pago);
+    if (opc.enviarWebhook === false) return pago;
+    await this.enviarFirmado({
+      apiKeyId: '01MOCKAPIKEY0000000000000',
+      type: 'payment_link.status_updated',
+      paymentLinkId: providerRef,
+      status: 'PAID',
+      clientReferenceId: liga.entrada.clientReferenceId,
+      remainingAmount: 0,
+      transactions: [
+        {
+          transactionId: pago.transactionId,
+          paymentMethod: 'CODI',
+          datePaid: Math.floor(pago.paidAt! / 1000),
+          amount: aNumeroPey(pago.amountCents),
+          amountBreakdown: { base: aNumeroPey(pago.amountCents) },
+          applicationFee: null,
+          metadata: { externalMetadata: liga.entrada.metadata },
+        },
+      ],
+    });
+    return pago;
   }
 
   /** Simulada: cualquier id existe y está activa, salvo los que empiezan con "NOEXISTE". */

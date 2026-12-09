@@ -1,4 +1,5 @@
 import { Webhook, WebhookVerificationError } from 'standardwebhooks';
+import { aPagoDeLiga } from './pey/client.js';
 import type { ServicioCobros } from './charges.js';
 import type { Db } from './db.js';
 import { desdeNumeroPey } from './money.js';
@@ -75,6 +76,30 @@ export class ProcesadorWebhooks {
         { idEvento, tipo, transactionId: evento.transactionId, cobroId: r.cobro?.id, resultado },
         'webhook de pago procesado',
       );
+    } else if (tipo === 'payment_link.status_updated') {
+      // Liga de pago: PROCESSING no es pago; PAID/PARTIAL traen las transacciones pagadas.
+      const resultados: string[] = [];
+      if (evento.status === 'PAID' || evento.status === 'PARTIAL') {
+        for (const t of Array.isArray(evento.transactions) ? evento.transactions : []) {
+          const p = aPagoDeLiga(t);
+          const r = this.cobros.registrarPago({
+            providerRef: evento.paymentLinkId ?? undefined,
+            cobroId: evento.clientReferenceId ?? t?.metadata?.externalMetadata?.mostradorCobroId ?? undefined,
+            transactionId: p.transactionId,
+            amountCents: p.amountCents,
+            paidAt: p.paidAt ?? Date.now(),
+            trackingKey: p.trackingKey,
+            origen: 'webhook',
+          });
+          resultados.push(r.resultado);
+          this.log?.info(
+            { idEvento, tipo, transactionId: p.transactionId, cobroId: r.cobro?.id, resultado: r.resultado },
+            'webhook de pago procesado',
+          );
+        }
+      }
+      resultado = resultados.length ? resultados.join(',') : `sin_pago:${String(evento.status ?? '')}`;
+      if (!resultados.length) this.log?.info({ idEvento, tipo, estado: evento.status }, 'liga sin pago todavía');
     } else {
       this.log?.info({ idEvento, tipo }, 'webhook sin acción para Mostrador');
     }

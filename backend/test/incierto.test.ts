@@ -15,6 +15,10 @@ const sinRespuesta: PaymentProvider = {
     throw new ErrorMostrador(502, 'PEY_INALCANZABLE', 'pey no respondió a tiempo', undefined, true);
   },
   pagosDeQr: async () => [],
+  crearLiga: async () => {
+    throw new ErrorMostrador(502, 'PEY_INALCANZABLE', 'pey no respondió a tiempo', undefined, true);
+  },
+  pagosDeLiga: async () => [],
   verificarCuenta: async (id) => ({ bankAccountId: id, alias: '', clabeUltimos4: '', estadoCodi: 'ACTIVE' }),
 };
 
@@ -104,7 +108,7 @@ describe('migración v2', () => {
     v1.close();
 
     const db = abrirDb(ruta);
-    expect(db.pragma('user_version', { simple: true })).toBe(4);
+    expect(db.pragma('user_version', { simple: true })).toBe(5);
     const fila = db.prepare('SELECT * FROM charges WHERE id = ?').get('cob_viejo') as any;
     expect(fila.amount_cents).toBe(16000);
     expect(fila.negocio_id).toBeNull();
