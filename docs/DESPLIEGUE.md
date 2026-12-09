@@ -99,7 +99,7 @@ El MCP corre como **segunda app de Fly** (`mostrador-mcp`, sin volumen), con `mc
    fly apps create mostrador-mcp --org personal
    ```
 
-2. Crea el negocio **Prueba** (un *Boleto de prueba* de $1.00) y el operador **Mostrador**, que solo
+2. Crea el negocio **Prueba** (un *Boleto de prueba* de $1.00) y el **Operador de prueba**, que solo
    tiene acceso a ese negocio. El script usa el token de dueño del backend desde tu terminal y guarda
    los tokens nuevos en `.secrets/` (ignorada por git). Solo muestra sus últimos 4 caracteres:
 

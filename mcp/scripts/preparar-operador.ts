@@ -1,7 +1,7 @@
 /**
  * Prepara en el backend (producción) lo que usa el jurado del hackatón por MCP:
  *   - negocio "Prueba" con un solo producto "Boleto de prueba" a $1.00, cobrando a la cuenta principal;
- *   - operador "Mostrador" con acceso SOLO a ese negocio.
+ *   - operador "Operador de prueba" con acceso SOLO a ese negocio.
  *
  * Usa el token de DUEÑO del backend, que debe estar en $env:MOSTRADOR_TOKEN (nunca en el repo).
  * Guarda el token op_ del operador en .secrets/operador-op.txt y genera, si no existe,
@@ -26,7 +26,7 @@ const dirSecretos = process.env.SECRETS_DIR
 mkdirSync(dirSecretos, { recursive: true });
 const archivoOp = `${dirSecretos}operador-op.txt`;
 const archivoHttp = `${dirSecretos}mcp-http-token.txt`;
-const NOMBRE_OPERADOR = 'Mostrador';
+const NOMBRE_OPERADOR = 'Operador de prueba';
 const cola = (t: string) => `…${t.slice(-4)}`;
 
 async function api<T = any>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
@@ -67,7 +67,7 @@ if (!prueba) {
 }
 console.log(`  productos activos: ${prueba.productos.filter((p: any) => p.activo).map((p: any) => `${p.nombre} $${p.precio}`).join(', ')}`);
 
-// 2. Operador "Mostrador" solo con "Prueba". Si ya hay uno pero no tenemos su token, se reemplaza.
+// 2. Operador "Operador de prueba" solo con "Prueba". Si ya hay uno pero no tenemos su token, se reemplaza.
 const { operadores } = await api<{ operadores: any[] }>('GET', '/operadores');
 const previos = operadores.filter((o) => o.nombre === NOMBRE_OPERADOR && o.activo);
 const reutilizable =

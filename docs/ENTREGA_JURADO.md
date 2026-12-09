@@ -7,7 +7,7 @@ privado del portal; no van en el repositorio.**
 |---|---|
 | Backend | `https://mostrador.fly.dev` (salud: `/health` → `"proveedor":"pey"`) |
 | Servidor MCP | `https://mostrador-mcp.fly.dev/mcp` (HTTP, sin sesiones) |
-| Usuario | operador **Mostrador**, con acceso solo al negocio **Prueba** (*Boleto de prueba*, $1.00) |
+| Usuario | **Operador de prueba** (rol operador), con acceso solo al negocio **Prueba** (*Boleto de prueba*, $1.00) |
 | Token MCP del jurado | `<TOKEN_JURADO>` (valor de `MCP_HTTP_TOKEN`, en `.secrets/mcp-http-token.txt`) |
 | App Android | APK en *Releases* o enlace de Google Play Beta (tester: david@mipey.mx) |
 | Instrucciones | `docs/INSTRUCCIONES_DE_PRUEBA.md`, sección A3 |
@@ -24,7 +24,7 @@ sus cobros, y no puede cobrar montos libres ni cambiar la configuración. Límit
 
 ## Revocar el acceso
 
-1. Desactiva el operador **Mostrador**: en la app, **Otros negocios** → operadores, o con
+1. Desactiva el **Operador de prueba**: en la app, **Otros negocios** → operadores, o con
    `DELETE /operadores/<id>` y el token de dueño. El MCP deja de alcanzar el backend.
 2. Rota el token de los clientes MCP:
 
