@@ -104,7 +104,12 @@ class _PantallaHistorialState extends State<PantallaHistorial> {
       Navigator.push(context,
           MaterialPageRoute(
               builder: (_) =>
-                  PantallaPagado(cobro: c, mesaNombre: r?.mesa, negocio: r?.negocio, lineas: r?.lineas ?? const [])));
+                  PantallaPagado(
+                      cobro: c,
+                      referencia: r?.referencia,
+                      etiquetaReferencia: r?.etiqueta ?? 'Referencia',
+                      negocio: r?.negocio,
+                      lineas: r?.lineas ?? const [])));
     } else if (c.estado == EstadoCobro.pendiente || c.estado == EstadoCobro.incierto) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaCobro(cobroInicial: c)))
           .then((_) => _recargar());

@@ -66,6 +66,9 @@ class MostradorApi {
 
   Future<Map<String, dynamic>> salud() => _llamar('GET', '/health');
 
+  /// Rol (dueño u operador) y límites vigentes: tope por cobro y si hay cobros activos.
+  Future<Yo> yo() async => Yo.fromJson(await _llamar('GET', '/yo'));
+
   Future<Cobro> crearCobro({required String monto, required String concepto, String? referencia}) async =>
       Cobro.fromJson(await _llamar('POST', '/charges', cuerpo: {
         'monto': monto,
@@ -95,19 +98,23 @@ class MostradorApi {
 
   Future<Negocio> crearNegocio({
     required String nombre,
+    Giro giro = Giro.general,
     required String destino,
     String? bankAccountId,
     required List<ProductoNegocio> productos,
   }) async =>
       Negocio.fromJson(await _llamar('POST', '/negocios', cuerpo: {
         'nombre': nombre,
+        'giro': giro.name,
         'destino': _destino(destino, bankAccountId),
         'productos': productos.map((p) => p.toJson()).toList(),
       }));
 
-  Future<Negocio> actualizarNegocio(String id, {String? nombre, bool? activo, String? destino, String? bankAccountId}) async =>
+  Future<Negocio> actualizarNegocio(String id,
+          {String? nombre, Giro? giro, bool? activo, String? destino, String? bankAccountId}) async =>
       Negocio.fromJson(await _llamar('PUT', '/negocios/${Uri.encodeComponent(id)}', cuerpo: {
         if (nombre != null) 'nombre': nombre,
+        if (giro != null) 'giro': giro.name,
         if (activo != null) 'activo': activo,
         if (destino != null) 'destino': _destino(destino, bankAccountId),
       }));

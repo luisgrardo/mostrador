@@ -8,7 +8,7 @@ import '../modelos.dart';
 import '../tema.dart';
 import 'venta.dart';
 
-/// Otros negocios del comercio (taquilla, etc.). La configuración vive en el backend, así que un
+/// Negocios del comercio (solo el dueño). La configuración vive en el backend, así que un
 /// agente en una sesión nueva la recupera igual que esta app.
 class PantallaNegocios extends StatefulWidget {
   const PantallaNegocios({super.key});
@@ -59,7 +59,7 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
             onRefresh: () async => _recargar(),
             child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 96), children: [
               const Text(
-                'Cada negocio tiene su catálogo y sus reglas; el cobro CoDi es el mismo. '
+                'Cada negocio tiene su giro, su cuenta y, si quieres, un catálogo; el cobro CoDi es el mismo. '
                 'Crear un negocio no abre ni activa ninguna cuenta.',
                 style: TextStyle(fontSize: 15, color: Colores.apagado),
               ),
@@ -67,7 +67,7 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
               if (lista.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 48),
-                  child: Text('Aún no hay otros negocios.\nAgrega uno, por ejemplo una taquilla.',
+                  child: Text('Aún no hay negocios.\nAgrega uno, por ejemplo tu repostería.',
                       textAlign: TextAlign.center, style: TextStyle(fontSize: 18, color: Colores.apagado)),
                 ),
               for (final n in lista) ...[
@@ -186,6 +186,7 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
   late final _cuenta = TextEditingController(text: widget.negocio?.bankAccountId ?? '');
   late String _destino = widget.negocio?.destinoModo ?? 'ninguno';
   late bool _activo = widget.negocio?.activo ?? true;
+  late Giro _giro = widget.negocio?.giro ?? Giro.general;
   late final List<_FilaProducto> _productos = widget.negocio == null
       ? [_FilaProducto()]
       : widget.negocio!.productosActivos.map((p) => _FilaProducto(id: p.id, nombre: p.nombre, precio: textoDe(p.precio))).toList();
@@ -236,13 +237,14 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
     setState(() => _guardando = true);
     try {
       if (_nuevo) {
-        await api.crearNegocio(nombre: nombre, destino: _destino, bankAccountId: _cuenta.text.trim(), productos: productos);
+        await api.crearNegocio(nombre: nombre, giro: _giro, destino: _destino, bankAccountId: _cuenta.text.trim(), productos: productos);
       } else {
         final n = widget.negocio!;
         final cambioDestino = _destino != n.destinoModo || (_destino == 'cuenta' && _cuenta.text.trim() != n.bankAccountId);
         await api.actualizarNegocio(
           n.id,
           nombre: nombre != n.nombre ? nombre : null,
+          giro: _giro != n.giro ? _giro : null,
           activo: _activo != n.activo ? _activo : null,
           destino: cambioDestino ? _destino : null,
           bankAccountId: _cuenta.text.trim(),
@@ -270,10 +272,18 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
           controller: _nombre,
           textCapitalization: TextCapitalization.sentences,
           maxLength: 60,
-          decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Ej. Taquilla Teatro'),
+          decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Ej. Dulce Temporada'),
         ),
         const SizedBox(height: 8),
-        const _Titulo('Catálogo'),
+        DropdownButtonFormField<Giro>(
+          value: _giro,
+          decoration: const InputDecoration(
+              labelText: 'Giro', helperText: 'Solo cambia las palabras de la app (pedido, mesa, folio…).'),
+          items: [for (final g in Giro.values) DropdownMenuItem(value: g, child: Text(g.etiqueta))],
+          onChanged: (g) => setState(() => _giro = g ?? _giro),
+        ),
+        const SizedBox(height: 8),
+        const _Titulo('Catálogo (opcional)'),
         const Text('El servidor calcula los cobros con estos precios. Un cambio aplica a cobros nuevos, no a QR ya generados.',
             style: TextStyle(fontSize: 14, color: Colores.apagado)),
         const SizedBox(height: 12),

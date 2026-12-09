@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'estado.dart';
 import 'pantallas/ajustes.dart';
-import 'pantallas/mesas.dart';
+import 'pantallas/inicio.dart';
 import 'tema.dart';
 
 Future<void> main() async {
@@ -31,7 +31,7 @@ class MostradorApp extends StatelessWidget {
         title: 'Mostrador',
         debugShowCheckedModeBanner: false,
         theme: temaMostrador(),
-        home: tienda.configurada ? const PantallaMesas() : const PantallaAjustes(primeraVez: true),
+        home: tienda.configurada ? const PantallaInicio() : const PantallaAjustes(primeraVez: true),
       ),
     );
   }

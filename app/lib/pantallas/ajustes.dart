@@ -4,9 +4,9 @@ import '../api.dart';
 import '../estado.dart';
 import '../main.dart';
 import '../tema.dart';
-import 'mesas.dart';
+import 'inicio.dart';
 
-/// Conexión con el backend (URL y token de Mostrador) y edición del menú en JSON.
+/// Conexión con el backend: URL y token (del dueño o de un operador). Nada de pey vive en el teléfono.
 class PantallaAjustes extends StatefulWidget {
   final bool primeraVez;
   const PantallaAjustes({super.key, this.primeraVez = false});
@@ -38,10 +38,11 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
     try {
       final api = MostradorApi(url: _url.text.trim(), token: _token.text.trim());
       final salud = await api.salud();
-      await api.listar(limite: 1); // valida el token
+      final yo = await api.yo(); // valida el token
       final modo = salud['proveedor'] == 'pey' ? 'pey (producción)' : 'SIMULADO (desarrollo)';
+      final quien = yo.esAdmin ? 'dueño del comercio' : 'operador ${yo.nombre}';
       _ok = true;
-      _resultado = 'Conectado. Modo de cobro: $modo';
+      _resultado = 'Conectado como $quien. Modo de cobro: $modo';
     } on ApiException catch (e) {
       _ok = false;
       _resultado = e.codigo == 'NO_AUTORIZADO' ? 'El token no es válido para este servidor.' : e.mensaje;
@@ -57,7 +58,7 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
     await TiendaScope.leer(context).guardarAjustes(url: _url.text, token: _token.text);
     if (!mounted) return;
     if (widget.primeraVez) {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PantallaMesas()));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PantallaInicio()));
     } else {
       Navigator.pop(context);
     }
@@ -72,8 +73,8 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
           const Padding(
             padding: EdgeInsets.only(bottom: 20),
             child: Text(
-              'Conecta la app con tu servidor de Mostrador. El token es el MOSTRADOR_TOKEN de tu backend; '
-              'la API key de pey nunca se guarda en el teléfono.',
+              'Conecta la app con tu servidor de Mostrador. Usa el token que te dio el dueño del comercio '
+              '(un token de operador basta para cobrar). La API key de pey nunca se guarda en el teléfono.',
               style: TextStyle(fontSize: 16, color: Colores.apagado),
             ),
           ),
@@ -124,81 +125,7 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
               ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
               : const Text('Guardar'),
         ),
-        if (!widget.primeraVez) ...[
-          const Divider(height: 48),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.restaurant_menu_rounded),
-            title: const Text('Editar menú (JSON)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            subtitle: const Text('Productos, precios y nombre del negocio'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaMenuJson())),
-          ),
-        ],
       ]),
-    );
-  }
-}
-
-class PantallaMenuJson extends StatefulWidget {
-  const PantallaMenuJson({super.key});
-  @override
-  State<PantallaMenuJson> createState() => _PantallaMenuJsonState();
-}
-
-class _PantallaMenuJsonState extends State<PantallaMenuJson> {
-  late final _texto = TextEditingController(text: TiendaScope.leer(context).menuJson);
-  String? _error;
-
-  @override
-  void dispose() {
-    _texto.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tienda = TiendaScope.leer(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Menú'), actions: [
-        TextButton(
-          onPressed: () async {
-            await tienda.restaurarMenu();
-            setState(() {
-              _texto.text = tienda.menuJson;
-              _error = null;
-            });
-          },
-          child: const Text('Restaurar ejemplo'),
-        ),
-      ]),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          Expanded(
-            child: TextField(
-              controller: _texto,
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-              decoration: InputDecoration(errorText: _error, errorMaxLines: 3),
-            ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: () async {
-              final err = await tienda.guardarMenu(_texto.text);
-              if (err != null) {
-                setState(() => _error = err);
-              } else if (context.mounted) {
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Guardar menú'),
-          ),
-        ]),
-      ),
     );
   }
 }

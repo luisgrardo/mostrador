@@ -16,13 +16,20 @@ enum SalidaCobro { volver, regenerar }
 /// QR a pantalla completa con el monto. Escucha el estado en tiempo real y pasa a PAGADO.
 class PantallaCobro extends StatefulWidget {
   final Cobro cobroInicial;
-  final String? mesaId;
-  /// Para cobros de otros negocios (taquilla, etc.): título, nombre en el comprobante y desglose.
+  /// Título de la pantalla, nombre en el comprobante, referencia ("12" de "Pedido 12") y desglose.
   final String? titulo;
   final String? negocio;
+  final String? referencia;
+  final String etiquetaReferencia;
   final List<LineaCuenta> lineas;
   const PantallaCobro(
-      {super.key, required this.cobroInicial, this.mesaId, this.titulo, this.negocio, this.lineas = const []});
+      {super.key,
+      required this.cobroInicial,
+      this.titulo,
+      this.negocio,
+      this.referencia,
+      this.etiquetaReferencia = 'Referencia',
+      this.lineas = const []});
 
   @override
   State<PantallaCobro> createState() => _PantallaCobroState();
@@ -63,20 +70,19 @@ class _PantallaCobroState extends State<PantallaCobro> {
     if (_yaPagado || !mounted) return;
     _yaPagado = true;
     final tienda = TiendaScope.leer(context);
-    final mesa = widget.mesaId == null ? null : tienda.mesa(widget.mesaId!);
-    final lineas = mesa?.lineas.map((l) => LineaCuenta(l.producto, l.cantidad)).toList() ?? widget.lineas;
-    if (mesa != null) {
-      tienda.guardarRecibo(_cobro.id, mesa.nombre, lineas);
-      tienda.cerrarMesa(mesa);
-    } else if (widget.negocio != null) {
-      tienda.guardarRecibo(_cobro.id, null, lineas, negocio: widget.negocio);
-    }
+    final lineas = widget.lineas;
+    tienda.guardarRecibo(_cobro.id, widget.referencia, lineas, negocio: widget.negocio, etiqueta: widget.etiquetaReferencia);
     Navigator.pushReplacement(
       context,
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 350),
         pageBuilder: (_, __, ___) => PantallaPagado(
-            cobro: _cobro, mesaNombre: mesa?.nombre, negocio: widget.negocio, lineas: lineas, celebrar: true),
+            cobro: _cobro,
+            referencia: widget.referencia,
+            etiquetaReferencia: widget.etiquetaReferencia,
+            negocio: widget.negocio,
+            lineas: lineas,
+            celebrar: true),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       ),
     );
@@ -106,7 +112,6 @@ class _PantallaCobroState extends State<PantallaCobro> {
     setState(() => _ocupado = true);
     try {
       final c = await tienda.api.cancelar(_cobro.id);
-      if (widget.mesaId != null) tienda.asignarCobro(tienda.mesa(widget.mesaId!), null);
       _actualizar(c);
     } on ApiException catch (e) {
       _aviso(e.mensaje);
@@ -122,7 +127,6 @@ class _PantallaCobroState extends State<PantallaCobro> {
     setState(() => _ocupado = true);
     try {
       await tienda.api.cancelar(_cobro.id);
-      if (widget.mesaId != null) tienda.asignarCobro(tienda.mesa(widget.mesaId!), null);
       if (mounted) Navigator.pop(context, SalidaCobro.regenerar);
     } on ApiException catch (e) {
       _aviso(e.mensaje);
@@ -178,10 +182,8 @@ class _PantallaCobroState extends State<PantallaCobro> {
               icono: Icons.block_rounded,
               color: Colores.apagado,
               titulo: 'Cobro cancelado',
-              detalle: widget.mesaId != null
-                  ? 'El cobro de ${pesos(c.monto)} se canceló. La cuenta de la mesa sigue abierta.'
-                  : 'El cobro de ${pesos(c.monto)} se canceló.',
-              principal: ('Volver a la cuenta', () => Navigator.pop(context, SalidaCobro.volver)),
+              detalle: 'El cobro de ${pesos(c.monto)} se canceló.',
+              principal: ('Volver', () => Navigator.pop(context, SalidaCobro.volver)),
             ),
           EstadoCobro.error => _vistaFinal(
               icono: Icons.error_outline_rounded,

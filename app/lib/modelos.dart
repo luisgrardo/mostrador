@@ -18,30 +18,6 @@ class Producto {
   Map<String, dynamic> toJson() => {'id': id, 'nombre': nombre, 'precio': textoDe(precio), 'descripcion': descripcion};
 }
 
-class Categoria {
-  final String nombre;
-  final String icono;
-  final List<Producto> productos;
-  const Categoria({required this.nombre, required this.icono, required this.productos});
-
-  factory Categoria.fromJson(Map<String, dynamic> j) => Categoria(
-        nombre: j['nombre'] as String,
-        icono: (j['icono'] as String?) ?? '🍽️',
-        productos: (j['productos'] as List).map((p) => Producto.fromJson(p as Map<String, dynamic>)).toList(),
-      );
-}
-
-class Menu {
-  final String negocio;
-  final List<Categoria> categorias;
-  const Menu({required this.negocio, required this.categorias});
-
-  factory Menu.fromJson(Map<String, dynamic> j) => Menu(
-        negocio: (j['negocio'] as String?) ?? 'Mi negocio',
-        categorias: (j['categorias'] as List).map((c) => Categoria.fromJson(c as Map<String, dynamic>)).toList(),
-      );
-}
-
 class LineaCuenta {
   final Producto producto;
   int cantidad;
@@ -52,36 +28,6 @@ class LineaCuenta {
   Map<String, dynamic> toJson() => {'producto': producto.toJson(), 'cantidad': cantidad};
   factory LineaCuenta.fromJson(Map<String, dynamic> j) =>
       LineaCuenta(Producto.fromJson(j['producto'] as Map<String, dynamic>), j['cantidad'] as int);
-}
-
-class Mesa {
-  final String id;
-  String nombre;
-  final List<LineaCuenta> lineas;
-  /// Cobro en curso (pendiente) de esta mesa, si existe.
-  String? cobroId;
-
-  Mesa({required this.id, required this.nombre, List<LineaCuenta>? lineas, this.cobroId}) : lineas = lineas ?? [];
-
-  int get total => lineas.fold(0, (s, l) => s + l.subtotal);
-  int get articulos => lineas.fold(0, (s, l) => s + l.cantidad);
-  bool get ocupada => lineas.isNotEmpty;
-
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'nombre': nombre, 'lineas': lineas.map((l) => l.toJson()).toList(), 'cobroId': cobroId};
-
-  factory Mesa.fromJson(Map<String, dynamic> j) => Mesa(
-        id: j['id'] as String,
-        nombre: j['nombre'] as String,
-        lineas: (j['lineas'] as List? ?? []).map((l) => LineaCuenta.fromJson(l as Map<String, dynamic>)).toList(),
-        cobroId: j['cobroId'] as String?,
-      );
-
-  /// Concepto que verá el cliente en su banco (pey muestra 40 caracteres).
-  String concepto(String negocio) {
-    final c = '$nombre - $negocio';
-    return c.length > 40 ? c.substring(0, 40) : c;
-  }
 }
 
 /// incierto: pey no respondió al crear el QR y no se sabe si existe. No se muestra QR ni se genera otro solo.
@@ -202,6 +148,7 @@ class ProductoNegocio {
 class Negocio {
   final String id;
   final String nombre;
+  final Giro giro;
   final ModoCobro cobro;
   final String destinoModo;
   final String destinoDescripcion;
@@ -212,6 +159,7 @@ class Negocio {
   const Negocio({
     required this.id,
     required this.nombre,
+    this.giro = Giro.general,
     required this.cobro,
     required this.destinoModo,
     required this.destinoDescripcion,
@@ -227,6 +175,7 @@ class Negocio {
     return Negocio(
       id: j['id'] as String,
       nombre: j['nombre'] as String,
+      giro: giroDe(j['giro'] as String?),
       cobro: _modo(j['cobro'] as String?),
       destinoModo: d['modo'] as String,
       destinoDescripcion: (d['descripcion'] as String?) ?? '',
@@ -302,4 +251,47 @@ class Operador {
         activo: j['activo'] as bool,
         negocios: (j['negocios'] as List).cast<String>(),
       );
+}
+
+/// Giro del negocio: solo cambia las palabras de la app (pedido, mesa, folio…), nunca las reglas de cobro.
+enum Giro {
+  general('General', 'Referencia', 'Artículo', 'A-001', 'Lo que se cobra'),
+  reposteria('Repostería', 'Pedido', 'Producto', 'Pedido 12', 'Pastel de chocolate'),
+  restaurante('Restaurante', 'Mesa', 'Platillo', 'Mesa 4', 'Comida del día'),
+  taquilla('Taquilla', 'Folio', 'Boleto', 'Folio 120', 'Función de las 8'),
+  tienda('Tienda', 'Ticket', 'Artículo', 'Ticket 45', 'Despensa');
+
+  final String etiqueta;
+  /// Cómo se llama la referencia del cobro en este giro.
+  final String referencia;
+  /// Cómo se llama un artículo del catálogo.
+  final String articulo;
+  final String ejemploReferencia;
+  final String ejemploDetalle;
+  const Giro(this.etiqueta, this.referencia, this.articulo, this.ejemploReferencia, this.ejemploDetalle);
+
+  /// "1 boleto", "2 boletos".
+  String articulos(int n) => '$n ${articulo.toLowerCase()}${n == 1 ? '' : 's'}';
+}
+
+Giro giroDe(String? s) => Giro.values.firstWhere((g) => g.name == s, orElse: () => Giro.general);
+
+/// Quién está usando la app (GET /yo) y los límites vigentes del servidor.
+class Yo {
+  final bool esAdmin;
+  final String nombre;
+  /// Tope por cobro en centavos (MAX_COBRO del servidor).
+  final int maxCobro;
+  final bool cobrosActivos;
+  const Yo({required this.esAdmin, required this.nombre, required this.maxCobro, required this.cobrosActivos});
+
+  factory Yo.fromJson(Map<String, dynamic> j) {
+    final l = (j['limites'] as Map<String, dynamic>?) ?? const {};
+    return Yo(
+      esAdmin: j['rol'] == 'admin',
+      nombre: (j['nombre'] as String?) ?? '',
+      maxCobro: l['maxCobro'] is String ? centavosDe(l['maxCobro'] as String) : 100000000,
+      cobrosActivos: (l['cobrosActivos'] as bool?) ?? true,
+    );
+  }
 }
