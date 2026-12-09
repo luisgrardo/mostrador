@@ -9,6 +9,7 @@ import { MontoInvalidoError, aCentavos, aTexto } from './money.js';
 import { GIROS, ServicioNegocios, type EntradaCotizar, type Principal } from './negocios.js';
 import { MockProvider } from './pey/mock.js';
 import type { PaymentProvider } from './pey/types.js';
+import { ServicioResumen } from './resumen.js';
 import { ProcesadorWebhooks } from './webhooks.js';
 
 declare module 'fastify' {
@@ -130,6 +131,7 @@ export function construirApp(d: Dependencias) {
   );
   const webhooks = new ProcesadorWebhooks(d.config.PEY_WEBHOOK_SECRET, d.db, cobros, app.log);
   const negocios = new ServicioNegocios(d.db, proveedor, cobros, { vigenciaCotizacionSegundos: 600 }, d.ahora);
+  const resumen = new ServicioResumen(d.db, d.ahora);
   const tokenEsperado = hash(d.config.MOSTRADOR_TOKEN);
 
   // Guardamos el cuerpo crudo: la firma del webhook se calcula sobre los bytes exactos.
@@ -226,6 +228,14 @@ export function construirApp(d: Dependencias) {
   app.post<{ Params: { id: string } }>('/charges/:id/cancel', async (req) => {
     negocios.exigirCobro(req.principal, cobros.obtener(req.params.id));
     return cobros.cancelar(req.params.id);
+  });
+
+  // Resumen del día (hora de la Ciudad de México). El operador ve solo los cobros que él generó.
+  app.get('/resumen', async (req) => {
+    const q = z
+      .object({ fecha: z.string().optional(), negocioId: z.string().max(40).optional() })
+      .parse(req.query ?? {});
+    return resumen.delDia(req.principal, q);
   });
 
   // ---------- negocios configurables ----------

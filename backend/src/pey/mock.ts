@@ -23,6 +23,9 @@ export class MockProvider implements PaymentProvider {
   private readonly firmador: Webhook;
   private readonly timers = new Set<NodeJS.Timeout>();
 
+  /** Reloj de los pagos simulados (las pruebas lo fijan). */
+  ahora: () => number = Date.now;
+
   constructor(
     secretoWebhook: string,
     private readonly entregar: EntregaWebhook,
@@ -66,7 +69,7 @@ export class MockProvider implements PaymentProvider {
   async simularPago(providerRef: string, amountCents?: number): Promise<PagoProveedor> {
     const qr = this.qrs.get(providerRef);
     if (!qr) throw new Error(`QR mock ${providerRef} no existe`);
-    const ahora = Date.now();
+    const ahora = this.ahora();
     const pago: PagoProveedor = {
       transactionId: `01MOCK${randomBytes(10).toString('hex').toUpperCase()}`,
       status: 'PAID',

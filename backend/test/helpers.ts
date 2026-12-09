@@ -42,6 +42,7 @@ export function crearEntorno(
       ),
   });
 
+  if (proveedor instanceof MockProvider) proveedor.ahora = () => reloj.t;
   enviarWebhook = (e) => app.inject({ method: 'POST', url: '/webhooks/pey', headers: e.headers, payload: e.cuerpo });
 
   async function crearCobro(cuerpo: Record<string, unknown> = { monto: '150.50', concepto: 'Mesa 4' }) {
