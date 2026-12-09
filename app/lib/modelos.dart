@@ -295,3 +295,42 @@ class Yo {
     );
   }
 }
+
+/// Una fila del resumen del día (persona o negocio). Montos en centavos.
+class FilaResumen {
+  final String nombre;
+  final int pagado;
+  final int pagados;
+  final int pendiente;
+  final int pendientes;
+  const FilaResumen(
+      {required this.nombre, required this.pagado, required this.pagados, required this.pendiente, required this.pendientes});
+
+  factory FilaResumen.fromJson(Map<String, dynamic> j, {String? nombre}) {
+    final p = j['pagado'] as Map<String, dynamic>;
+    final q = j['pendiente'] as Map<String, dynamic>;
+    return FilaResumen(
+      nombre: nombre ?? (j['nombre'] as String? ?? ''),
+      pagado: centavosDe(p['total'] as String),
+      pagados: p['cobros'] as int,
+      pendiente: centavosDe(q['total'] as String),
+      pendientes: q['cobros'] as int,
+    );
+  }
+}
+
+/// Resumen del día que calcula el servidor (hora de la Ciudad de México).
+class ResumenDia {
+  final String fecha;
+  final FilaResumen total;
+  final List<FilaResumen> porPersona;
+  final List<FilaResumen> porNegocio;
+  const ResumenDia({required this.fecha, required this.total, required this.porPersona, required this.porNegocio});
+
+  factory ResumenDia.fromJson(Map<String, dynamic> j) => ResumenDia(
+        fecha: j['fecha'] as String,
+        total: FilaResumen.fromJson(j, nombre: 'Total'),
+        porPersona: (j['porPersona'] as List).map((x) => FilaResumen.fromJson(x as Map<String, dynamic>)).toList(),
+        porNegocio: (j['porNegocio'] as List).map((x) => FilaResumen.fromJson(x as Map<String, dynamic>)).toList(),
+      );
+}

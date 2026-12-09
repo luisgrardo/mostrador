@@ -86,6 +86,10 @@ class MostradorApi {
     return (j['cobros'] as List).map((c) => Cobro.fromJson(c as Map<String, dynamic>)).toList();
   }
 
+  /// Resumen de hoy (o de [fecha] AAAA-MM-DD) calculado por el servidor. El operador ve solo lo suyo.
+  Future<ResumenDia> resumenDia({String? fecha}) async =>
+      ResumenDia.fromJson(await _llamar('GET', '/resumen', query: fecha == null ? null : {'fecha': fecha}));
+
   // ---------- negocios configurables ----------
 
   Future<List<Negocio>> listarNegocios() async {

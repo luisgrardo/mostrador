@@ -9,6 +9,7 @@ import 'package:mostrador/dinero.dart';
 import 'package:mostrador/estado.dart';
 import 'package:mostrador/main.dart';
 import 'package:mostrador/modelos.dart';
+import 'package:mostrador/pantallas/historial.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> cobroJson({String estado = 'pendiente', String monto = '245.50'}) => {
@@ -236,6 +237,39 @@ void main() {
       expect(find.byTooltip('Configurar'), findsNothing);
       expect(find.byTooltip('Quién puede cobrar'), findsNothing);
       expect(find.byTooltip('Ajustes'), findsOneWidget);
+    });
+  });
+
+  group('resumen del día', () {
+    final json = {
+      'fecha': '2026-12-09',
+      'zona': 'America/Mexico_City',
+      'pagado': {'total': '0.06', 'cobros': 2},
+      'pendiente': {'total': '0.02', 'cobros': 1},
+      'porPersona': [
+        {'id': 'admin', 'nombre': 'Dueño', 'pagado': {'total': '0.05', 'cobros': 1}, 'pendiente': {'total': '0.00', 'cobros': 0}},
+        {'id': 'opr_1', 'nombre': 'Operador de prueba', 'pagado': {'total': '0.01', 'cobros': 1}, 'pendiente': {'total': '0.02', 'cobros': 1}},
+      ],
+      'porNegocio': [],
+    };
+
+    test('lee los totales del servidor en centavos', () {
+      final r = ResumenDia.fromJson(json);
+      expect(r.total.pagado, 6);
+      expect(r.total.pendientes, 1);
+      expect(r.porPersona.map((p) => p.nombre), ['Dueño', 'Operador de prueba']);
+      expect(fechaCorta('2026-12-09'), '9 dic');
+    });
+
+    testWidgets('la tarjeta muestra hoy y abre el detalle por persona', (tester) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: TarjetaHoy(resumen: ResumenDia.fromJson(json)))));
+      expect(find.text('Hoy · 9 dic'), findsOneWidget);
+      expect(find.text('\$0.06 cobrado'), findsOneWidget);
+      expect(find.text('2 pagos · 1 pendiente (\$0.02)'), findsOneWidget);
+      await tester.tap(find.text('Ver detalle ›'));
+      await tester.pumpAndSettle();
+      expect(find.text('Operador de prueba'), findsOneWidget);
+      expect(find.text('QUIÉN COBRÓ'), findsOneWidget);
     });
   });
 }
