@@ -21,7 +21,9 @@ function resumen(c: Cobro) {
     moneda: c.moneda,
     concepto: c.concepto,
     referencia: c.referencia,
+    canal: c.canal ?? 'qr',
     qr: c.qr,
+    liga: c.liga ?? null,
     expiraEn: c.expiraEn,
     pagadoEn: c.pagadoEn,
     alerta: c.alerta,
@@ -68,9 +70,15 @@ function textoCotizacion(c: Cotizacion): string {
   return `Cotización ${c.id} de ${c.negocio} (${MODO[c.cobro] ?? c.cobro}):\n${lineas}\nTotal: $${c.total} MXN. Vence ${c.venceEn}.\n${siguiente}`;
 }
 
+/** Mensaje que el operador envía al cliente junto con la liga (lo arma el MCP; no se envía solo). */
+function textoParaCompartir(c: Cobro): string {
+  const ref = c.referencia && !c.referencia.startsWith('cot_') ? ` (${c.referencia})` : '';
+  return `Hola, te comparto la liga para pagar $${c.monto} MXN de ${c.concepto}${ref}: ${c.liga ?? ''}`;
+}
+
 export function crearServidorMcp(backend: ClienteBackend): McpServer {
   const server = new McpServer(
-    { name: 'mostrador', version: '0.4.0' },
+    { name: 'mostrador', version: '0.5.0' },
     {
       instructions:
         'Mostrador cobra con CoDi (pagos SPEI desde la app del banco) a través del API de pey, para los negocios que ' +
@@ -85,7 +93,9 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
         'cobro se pagó sin confirmarlo con consultar_cobro. Si un cobro queda "incierto", no generes otro: explícale al ' +
         'operador y deja que decida. Si el servidor rechaza un monto por el tope o porque los cobros están pausados, díselo ' +
         'tal cual al operador; no lo dividas en varios cobros para esquivar el tope. ' +
-        'Para "¿cuánto llevamos hoy?" usa resumen_dia: el servidor ya suma; no recalcules a partir de listar_cobros.',
+        'Para "¿cuánto llevamos hoy?" usa resumen_dia: el servidor ya suma; no recalcules a partir de listar_cobros. ' +
+        'Si el cliente no está en el mostrador, confirmar_cobro con canal "liga" crea una liga de pago para enviar por ' +
+        'WhatsApp: tú no envías mensajes; dale al operador la liga y el texto para que él la comparta.',
     },
   );
 
@@ -188,19 +198,26 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
   server.registerTool(
     'confirmar_cobro',
     {
-      title: 'Confirmar cobro (genera el QR)',
+      title: 'Confirmar cobro (genera el QR o la liga de pago)',
       description:
         'Genera el QR CoDi de una cotización que el operador ya confirmó. Úsalo solo después de mostrar el total y recibir ' +
         'un "sí". Es seguro repetirlo: una cotización genera a lo más un cobro, y repetir devuelve el mismo. ' +
-        'Devuelve el id del cobro y el QR como imagen para mostrarlo al cliente.',
+        'Devuelve el id del cobro y el QR como imagen para mostrarlo al cliente. Con canal "liga" devuelve en cambio una ' +
+        'liga de pago de pey y un texto listo para que el operador lo envíe (p. ej. por WhatsApp); tú no envías nada. ' +
+        'La liga puede pagarse con CoDi o con tarjeta (con tarjeta el cliente paga una comisión), no se puede anular y ' +
+        'Mostrador la da por vencida a las 24 h.',
       inputSchema: {
         cotizacionId: z.string().trim().min(1).describe('Id devuelto por cotizar (p. ej. "cot_...").'),
+        canal: z
+          .enum(['qr', 'liga'])
+          .optional()
+          .describe('qr (por omisión): QR para el cliente en el mostrador. liga: liga de pago para enviar al cliente.'),
       },
       annotations: { title: 'Confirmar cobro', destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ cotizacionId }) => {
+    async ({ cotizacionId, canal }) => {
       try {
-        const { cobro: c, repetido } = await backend.confirmar(cotizacionId);
+        const { cobro: c, repetido } = await backend.confirmar(cotizacionId, canal);
         if (c.estado === 'incierto') {
           return ok(
             `${lineaEstado(c)} pey no confirmó si creó el QR. NO vuelvas a intentarlo ni crees otro cobro. ` +
@@ -208,6 +225,16 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
               'Si el cliente llegara a pagarlo, consultar_cobro lo mostrará como pagado.',
             { ...resumen(c), repetido },
           );
+        }
+        if (c.canal === 'liga') {
+          const texto = textoParaCompartir(c);
+          const aviso = repetido ? 'Esta cotización ya tenía un cobro: no se generó otra liga. ' : '';
+          const siguiente =
+            c.estado === 'pendiente' && c.liga
+              ? `Dale al operador esta liga y el texto para que él lo envíe al cliente (tú no envías mensajes):\n${c.liga}\n\nTexto:\n${texto}\n\n` +
+                'Avísale que el cliente puede pagar con CoDi o tarjeta y que la liga no se puede anular. Luego usa consultar_cobro.'
+              : '';
+          return ok(`${aviso}${lineaEstado(c)} ${siguiente}`.trim(), { ...resumen(c), repetido, textoParaCompartir: texto });
         }
         const extra: CallToolResult['content'] = [];
         if (c.qr && c.estado === 'pendiente') {

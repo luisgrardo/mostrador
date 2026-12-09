@@ -17,7 +17,10 @@ export interface Cobro {
   estado: 'pendiente' | 'pagado' | 'cancelado' | 'expirado' | 'error' | 'incierto';
   alerta: string | null;
   proveedor: string;
+  /** qr: QR en el mostrador · liga: liga de pago de pey para compartir. */
+  canal?: 'qr' | 'liga';
   qr: string | null;
+  liga?: string | null;
   idPey: string | null;
   error: { codigo: string; mensaje: string } | null;
   creadoEn: string;
@@ -91,7 +94,7 @@ export interface ClienteBackend {
       | { negocioId: string; monto: string; referencia?: string; detalle?: string },
   ): Promise<Cotizacion>;
   /** Idempotente: si la cotización ya tiene cobro, el backend lo devuelve con repetido = true. */
-  confirmar(cotizacionId: string): Promise<{ cobro: Cobro; repetido: boolean }>;
+  confirmar(cotizacionId: string, canal?: 'qr' | 'liga'): Promise<{ cobro: Cobro; repetido: boolean }>;
   consultarCobro(id: string): Promise<Cobro>;
   listarCobros(f: { estado?: string; limite?: number }): Promise<Cobro[]>;
   cancelarCobro(id: string): Promise<Cobro>;
@@ -130,7 +133,8 @@ export function crearClienteBackend(baseUrl: string, token: string, fetchImpl: t
   return {
     listarNegocios: async () => (await llamar<{ negocios: Negocio[] }>('GET', '/negocios')).negocios,
     cotizar: (d) => llamar<Cotizacion>('POST', '/cotizaciones', d),
-    confirmar: (c) => llamar<{ cobro: Cobro; repetido: boolean }>('POST', `/cotizaciones/${id(c)}/confirmar`),
+    confirmar: (c, canal) =>
+      llamar<{ cobro: Cobro; repetido: boolean }>('POST', `/cotizaciones/${id(c)}/confirmar`, canal ? { canal } : undefined),
     consultarCobro: (c) => llamar<Cobro>('GET', `/charges/${id(c)}`),
     listarCobros: async (f) => {
       const qs = new URLSearchParams();

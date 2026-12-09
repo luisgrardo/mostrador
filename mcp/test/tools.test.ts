@@ -293,6 +293,27 @@ describe('herramientas MCP', () => {
     expect(malo.isError).toBe(true);
   });
 
+  it('confirmar_cobro con canal liga devuelve la liga y el texto para compartir, sin QR', async () => {
+    const pedidos: unknown[] = [];
+    const { b } = backendFalso({
+      confirmar: async (id, canal) => {
+        pedidos.push({ id, canal });
+        return {
+          cobro: cobro({ canal: 'liga', qr: null, liga: 'https://app.pey.mx/payment-link/01LIGA', referencia: 'Pedido 12', monto: '0.01' }),
+          repetido: false,
+        };
+      },
+    });
+    const c = await conectar(b);
+    const r: any = await c.callTool({ name: 'confirmar_cobro', arguments: { cotizacionId: 'cot_1', canal: 'liga' } });
+    expect(pedidos).toEqual([{ id: 'cot_1', canal: 'liga' }]);
+    expect(r.content.some((x: any) => x.type === 'image')).toBe(false);
+    expect(texto(r)).toContain('https://app.pey.mx/payment-link/01LIGA');
+    expect(texto(r)).toContain('tú no envías mensajes');
+    expect(r.structuredContent.textoParaCompartir).toContain('$0.01 MXN');
+    expect(r.structuredContent.textoParaCompartir).toContain('(Pedido 12)');
+  });
+
   it('resumen_dia muestra lo que suma el servidor y pasa la fecha', async () => {
     const { b, llamadas } = backendFalso();
     const c = await conectar(b);
