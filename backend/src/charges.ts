@@ -151,7 +151,7 @@ export class ServicioCobros {
   /** Tope por cobro: lo usan el cobro directo, la cotización y el catálogo. */
   exigirTope(centavos: number, que = 'El monto'): void {
     if (centavos > this.maxCentavos) {
-      throw new ErrorMostrador(422, 'MONTO_SOBRE_TOPE', `${que} (${aTexto(centavos)}) supera el tope por cobro de ${aTexto(this.maxCentavos)}.`);
+      throw new ErrorMostrador(422, 'MONTO_SOBRE_TOPE', `${que} ($${aTexto(centavos)}) supera el tope por cobro de $${aTexto(this.maxCentavos)}.`);
     }
   }
 

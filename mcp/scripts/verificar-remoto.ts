@@ -81,6 +81,23 @@ if (negocio && producto) {
   revisar(false, 'cotizar: no hay producto activo en el negocio esperado');
 }
 
+if (negocio) {
+  // Monto libre (dictado por el operador) y tope del servidor. Solo cotiza: no genera QR.
+  const libre: any = await cliente.callTool({
+    name: 'cotizar',
+    arguments: { negocioId: negocio.id, monto: '0.01', referencia: 'Verificación', detalle: 'Monto libre' },
+  });
+  revisar(
+    !libre.isError && libre.structuredContent?.tipo === 'monto' && libre.structuredContent?.total === '0.01',
+    `cotizar monto libre $0.01 → ${libre.isError ? 'error' : `$${libre.structuredContent?.total} (${libre.structuredContent?.tipo})`}`,
+  );
+  const tope: any = await cliente.callTool({ name: 'cotizar', arguments: { negocioId: negocio.id, monto: '999999.00' } });
+  const textoTope = tope.content?.find((x: any) => x.type === 'text')?.text ?? '';
+  revisar(tope.isError && textoTope.includes('MONTO_SOBRE_TOPE'), `cotizar sobre el tope → ${textoTope.slice(0, 110)}`);
+  const sin: any = await cliente.callTool({ name: 'cotizar', arguments: { negocioId: negocio.id } });
+  revisar(sin.isError && JSON.stringify(sin.content).includes('FALTA_MONTO'), 'cotizar sin monto → pide preguntar al operador (FALTA_MONTO)');
+}
+
 await cliente.close();
 console.log(fallas ? `\n${fallas} verificación(es) fallaron ✗` : '\nTodo bien ✔ (no se llamó a confirmar_cobro)');
 process.exit(fallas ? 1 : 0);
