@@ -16,7 +16,9 @@
     "http": "tsx src/http.ts",
     "test": "vitest run",
     "probar": "tsx scripts/probar.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verificar:remoto": "tsx scripts/verificar-remoto.ts",
+    "preparar:jurado": "tsx scripts/preparar-jurado.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
