@@ -25,7 +25,7 @@ el commit `cc0ad82`, que crea el monorepo vacío.
 | Parte | Contenido |
 |---|---|
 | `backend/` | API Fastify + SQLite: cobros con dinero en centavos, integración con `POST /codi/qr` y `GET /transaction/codi/qr/{id}` de pey, webhook firmado (Standard Webhooks) e idempotente, conciliación por consulta, expiración, cancelación local, eventos SSE, negocios configurables con cotizaciones de precio congelado, operadores con token propio, estado *incierto* sin QR duplicados, migración de esquema, `MockProvider` para desarrollo, pruebas (Vitest), Dockerfile y `fly.toml` |
-| `mcp/` | Servidor MCP con las herramientas `listar_negocios`, `cotizar`, `confirmar_cobro`, `consultar_cobro`, `listar_cobros` y `cancelar_cobro` (stdio y HTTP), QR como imagen, pruebas y script de punta a punta |
+| `mcp/` | Servidor MCP con las herramientas `listar_negocios`, `cotizar`, `confirmar_cobro`, `consultar_cobro`, `listar_cobros` y `cancelar_cobro` (stdio y HTTP con token propio y límite por minuto), QR como imagen, pruebas, scripts de punta a punta y de verificación remota, Dockerfile y `fly.toml` |
 | `app/` | App Flutter: mesas, cuenta con menú editable en JSON, QR a pantalla completa, seguimiento en tiempo real, pantalla PAGADO con sonido y vibración, comprobante para compartir, historial, ajustes, negocios, venta por cantidad y operadores |
 | `docs/` | Esta declaración, guía de despliegue, instrucciones de prueba y guion del video |
 

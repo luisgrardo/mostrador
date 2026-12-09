@@ -17,14 +17,15 @@ Datos que entrega el equipo:
 
 | Dato | Valor |
 |---|---|
-| URL del backend | `https://<APP>.fly.dev` |
-| Token de acceso | se entrega por el canal privado del hackatón |
+| URL del backend | `https://mostrador.fly.dev` |
+| URL del MCP | `https://mostrador-mcp.fly.dev/mcp` |
+| Token de la app y token MCP | se entregan por el canal privado del hackatón |
 | APK Android | sección *Releases* del repositorio |
 
 ### A1. Salud del backend
 
 ```bash
-curl https://<APP>.fly.dev/health
+curl https://mostrador.fly.dev/health
 # {"ok":true,"proveedor":"pey"}
 ```
 
@@ -41,51 +42,51 @@ curl https://<APP>.fly.dev/health
 6. En segundos la app cambia sola a **PAGADO**, con sonido, vibración y comprobante. El comprobante
    se puede compartir como imagen.
 7. En **Historial** aparece el cobro como pagado.
+8. En **Otros negocios** puedes crear una taquilla con su catálogo y cobrar por cantidad.
 
 Qué pasa por dentro: la app pide el cobro al backend, el backend llama a `POST /codi/qr` de pey, pey
 avisa del pago con el webhook firmado `codi.qr.payment_received`, el backend lo verifica y la app se
 entera al instante por SSE.
 
-### A3. Taquilla y cobro desde un agente de IA (MCP)
+### A3. Agente de IA por MCP (remoto, sin clonar)
 
-1. En la app toca **Otros negocios** (icono de tienda) → **Nuevo negocio**. Nombre *Taquilla*,
-   producto *Boleto* a $1, cuenta de cobro **Principal** → **Guardar**.
-2. Toca la taquilla, sube *Boleto* a 2 → **Cotizar** → el servidor calcula $2 → **Confirmar y
-   cobrar** → paga el QR. Sale **PAGADO** con el comprobante de la taquilla.
-3. En **Otros negocios** → icono de operadores → crea a *Ana* con acceso a la taquilla. Copia el
-   token `op_…`; solo se muestra una vez.
+El MCP está publicado en `https://mostrador-mcp.fly.dev/mcp`. Usa el **token MCP del jurado**, que se
+entrega por el canal privado del portal y no está en el repositorio. Ese token solo alcanza el negocio
+**Prueba** (un *Boleto de prueba* de $1.00): no ve las mesas ni otros negocios.
 
-Con Claude Desktop o cualquier cliente MCP:
+**Claude Code:**
 
 ```bash
-git clone <repo> && cd mostrador/mcp && npm install
+claude mcp add --transport http mostrador https://mostrador-mcp.fly.dev/mcp --header "Authorization: Bearer <TOKEN_JURADO>"
 ```
 
-Agrega a la configuración del cliente:
+**Claude Desktop u otros clientes sin encabezados HTTP**, con el puente `mcp-remote`:
 
 ```json
 {
   "mcpServers": {
     "mostrador": {
       "command": "npx",
-      "args": ["tsx", "<ruta>/mostrador/mcp/src/stdio.ts"],
-      "env": { "MOSTRADOR_URL": "https://<APP>.fly.dev", "MOSTRADOR_TOKEN": "op_..." }
+      "args": ["-y", "mcp-remote", "https://mostrador-mcp.fly.dev/mcp", "--header", "Authorization:${AUTH}"],
+      "env": { "AUTH": "Bearer <TOKEN_JURADO>" }
     }
   }
 }
 ```
 
-Luego pídele al agente, por ejemplo:
+> Nota: el equipo no probó este puente; se documenta según el README de `mcp-remote`.
 
-> En la taquilla, cobra dos boletos.
+Prueba:
 
-El agente usa `listar_negocios` y `cotizar`, y te muestra el total que calculó el servidor. Solo
-cuando dices "sí" llama a `confirmar_cobro`, que devuelve el QR como imagen. Paga y el agente lo
-confirma con `consultar_cobro`. El agente no puede cobrar montos libres ni elegir la cuenta, y con el
-token de Ana no ve los cobros del restaurante.
+1. *"En Prueba, cobra un boleto."* El agente usa `listar_negocios` y `cotizar` y muestra **$1.00**,
+   calculado por el servidor.
+2. Responde *"sí"*. Solo entonces llama a `confirmar_cobro`, que devuelve el QR como imagen.
+3. Paga con tu banco y pregunta *"¿ya pagaron?"*: `consultar_cobro` muestra *pagado*.
 
-Después cambia en la app el precio del boleto a $2 y abre una conversación nueva: "dos boletos" ya
-cotiza $4, y el cobro anterior sigue en $2.
+El agente no puede cobrar montos libres ni elegir la cuenta. El servidor admite 60 peticiones por minuto.
+
+**Alternativa local (stdio):** clona el repo, `cd mcp && npm install` y configura el cliente con
+`npx tsx <ruta>/mcp/src/stdio.ts`, `MOSTRADOR_URL` y un token `op_…` (ver `mcp/README.md`).
 
 ### A4. Casos de error que puedes provocar
 

@@ -82,9 +82,9 @@ Crear un negocio no abre ni activa ninguna cuenta. Sin cuenta autorizada, el neg
 | Carpeta | Qué contiene |
 |---|---|
 | [`backend/`](backend/) | Node 20 + TypeScript + Fastify + better-sqlite3, con `PeyProvider` (real) y `MockProvider` (desarrollo) |
-| [`mcp/`](mcp/) | Servidor MCP (stdio y HTTP) con `listar_negocios`, `cotizar`, `confirmar_cobro`, `consultar_cobro`, `listar_cobros` y `cancelar_cobro` |
+| [`mcp/`](mcp/) | Servidor MCP (stdio y HTTP, publicado en `https://mostrador-mcp.fly.dev/mcp`) con `listar_negocios`, `cotizar`, `confirmar_cobro`, `consultar_cobro`, `listar_cobros` y `cancelar_cobro` |
 | [`app/`](app/) | App Flutter: mesas, cuenta, QR, PAGADO con sonido y vibración, comprobante, historial, negocios, venta por cantidad y operadores |
-| [`docs/`](docs/) | [Declaración](docs/DECLARACION.md), [instrucciones de prueba](docs/INSTRUCCIONES_DE_PRUEBA.md), [despliegue](docs/DESPLIEGUE.md) y [guion del video](docs/GUION_VIDEO.md) |
+| [`docs/`](docs/) | [Declaración](docs/DECLARACION.md), [instrucciones de prueba](docs/INSTRUCCIONES_DE_PRUEBA.md), [despliegue](docs/DESPLIEGUE.md), [entrega al jurado](docs/ENTREGA_JURADO.md) y [guion del video](docs/GUION_VIDEO.md) |
 
 ## Inicio rápido (modo simulado)
 

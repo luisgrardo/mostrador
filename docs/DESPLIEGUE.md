@@ -13,12 +13,12 @@ fly auth login
 cd backend
 ```
 
-Edita `backend/fly.toml` y cambia `app = "mostrador-cambia-este-nombre"` por un nombre único,
-por ejemplo `mostrador-tunegocio`. Tu URL será `https://mostrador-tunegocio.fly.dev`.
+En `backend/fly.toml`, `app` es el nombre de la app; debe ser único en Fly. Usamos `mostrador`,
+así que la URL es `https://mostrador.fly.dev`.
 
 ```powershell
-fly apps create mostrador-tunegocio
-fly volumes create mostrador_data --region dfw --size 1 --app mostrador-tunegocio
+fly apps create mostrador
+fly volumes create mostrador_data --region dfw --size 1 --app mostrador
 ```
 
 ## 2. Registrar el webhook en pey (antes del primer despliegue)
@@ -28,7 +28,7 @@ en modo `pey`, así que este paso va primero.
 
 1. Entra a <https://portal.pey.mx/developers> (sección **Desarrollador**).
 2. Haz clic en el **engrane** de tu API key.
-3. En URL escribe `https://mostrador-tunegocio.fly.dev/webhooks/pey` y pulsa **Crear Webhook**.
+3. En URL escribe `https://mostrador.fly.dev/webhooks/pey` y pulsa **Crear Webhook**.
 4. Copia el **secreto** (empieza con `whsec_`). Cada API key admite un solo webhook. Si rotas el
    secreto, actualízalo también en Fly (paso 3).
 
@@ -44,7 +44,7 @@ Desde la carpeta `backend`, este bloque toma la API key de `backend/.env` y te p
 mostrarlo. Así nada queda en el historial de PowerShell:
 
 ```powershell
-$app   = "mostrador-tunegocio"
+$app   = "mostrador"
 $key   = (Select-String -Path .env -Pattern '^PEY_API_KEY=(.+)$').Matches[0].Groups[1].Value.Trim().Trim('"')
 $whsec = [Net.NetworkCredential]::new('', (Read-Host "Secreto whsec_ del portal" -AsSecureString)).Password
 $token = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -60,10 +60,10 @@ Si cobras a una cuenta CoDi distinta de la ligada a la API key, agrega `PEY_BANK
 ## 4. Desplegar y verificar
 
 ```powershell
-fly deploy --app mostrador-tunegocio
-fly scale count 1 --app mostrador-tunegocio
-curl https://mostrador-tunegocio.fly.dev/health      # {"ok":true,"proveedor":"pey"}
-fly logs --app mostrador-tunegocio
+fly deploy --app mostrador
+fly scale count 1 --app mostrador
+curl https://mostrador.fly.dev/health      # {"ok":true,"proveedor":"pey"}
+fly logs --app mostrador
 ```
 
 Los logs incluyen el `peyRequestId` de cada llamada a pey. Nunca muestran la API key, el secreto
@@ -71,9 +71,9 @@ ni el token.
 
 ## 5. Conectar la app y el MCP
 
-- **App**: Ajustes → URL `https://mostrador-tunegocio.fly.dev` y el token → *Probar conexión*.
+- **App**: Ajustes → URL `https://mostrador.fly.dev` y el token → *Probar conexión*.
   Debe decir "Modo de cobro: pey (producción)".
-- **MCP**: `MOSTRADOR_URL=https://mostrador-tunegocio.fly.dev` y `MOSTRADOR_TOKEN=<token>`
+- **MCP**: `MOSTRADOR_URL=https://mostrador.fly.dev` y `MOSTRADOR_TOKEN=<token>`
   (ver `mcp/README.md`).
 
 ## 6. Prueba de $1 en producción
@@ -85,6 +85,52 @@ ni el token.
 
 Si no llega el webhook, la conciliación consulta pey cada 20 s (`RECONCILE_INTERVAL_SECONDS`) y marca
 el pago de todos modos.
+
+## 7. Publicar el MCP
+
+El MCP corre como **segunda app de Fly** (`mostrador-mcp`, sin volumen), con `mcp/Dockerfile` y
+`mcp/fly.toml`. Llama al backend con el token de un **operador** y pide a sus clientes un token propio
+(`MCP_HTTP_TOKEN`). En producción no arranca si ese token falta o es igual al del backend.
+
+1. Crea la app:
+
+   ```powershell
+   cd mcp
+   fly apps create mostrador-mcp --org personal
+   ```
+
+2. Crea el negocio **Prueba** (un *Boleto de prueba* de $1.00) y el operador **Jurado**, que solo
+   tiene acceso a ese negocio. El script usa el token de dueño del backend desde tu terminal y guarda
+   los tokens nuevos en `.secrets/` (ignorada por git). Solo muestra sus últimos 4 caracteres:
+
+   ```powershell
+   $env:MOSTRADOR_TOKEN = Read-Host "Token de dueño del backend"
+   npm install
+   npm run preparar:jurado
+   Remove-Item Env:MOSTRADOR_TOKEN
+   ```
+
+3. Carga los secretos desde `.secrets/` y despliega con una sola máquina:
+
+   ```powershell
+   $op   = (Get-Content ..\.secrets\jurado-op.txt -Raw).Trim()
+   $http = (Get-Content ..\.secrets\mcp-http-token.txt -Raw).Trim()
+   fly secrets set --app mostrador-mcp --stage MOSTRADOR_URL="https://mostrador.fly.dev" MOSTRADOR_TOKEN="$op" MCP_HTTP_TOKEN="$http"
+   Remove-Variable op, http
+   fly deploy --app mostrador-mcp --ha=false
+   ```
+
+4. Verifica con un cliente MCP real. No llama a `confirmar_cobro`:
+
+   ```powershell
+   curl.exe https://mostrador-mcp.fly.dev/health
+   $env:MCP_HTTP_TOKEN_FILE = "..\.secrets\mcp-http-token.txt"
+   npm run verificar:remoto
+   ```
+
+**Revocar el acceso del jurado:** desactiva el operador (`DELETE /operadores/<id>` o en la app,
+**Otros negocios** → operadores) y rota el token de los clientes con
+`fly secrets set --app mostrador-mcp MCP_HTTP_TOKEN=<nuevo>`.
 
 ## Errores frecuentes
 

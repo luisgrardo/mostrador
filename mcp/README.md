@@ -39,7 +39,9 @@ npm run probar    # punta a punta: backend mock, taquilla, operador y agente por
 ```
 
 Variables: `MOSTRADOR_URL` (por omisión `http://localhost:8080`), `MOSTRADOR_TOKEN`,
-`MCP_PORT` (HTTP, por omisión 8787) y `MCP_HTTP_TOKEN` (por omisión, el mismo `MOSTRADOR_TOKEN`).
+`MCP_PORT` o `PORT` (HTTP, por omisión 8787), `MCP_HOST` (por omisión `0.0.0.0`),
+`MCP_LIMITE_POR_MINUTO` (60) y `MCP_HTTP_TOKEN`. En desarrollo, `MCP_HTTP_TOKEN` toma por omisión el valor
+de `MOSTRADOR_TOKEN`. Con `NODE_ENV=production` es obligatorio, de 32 caracteres o más y distinto de `MOSTRADOR_TOKEN`.
 
 ### stdio (Claude Desktop, Claude Code, etc.)
 
@@ -49,7 +51,7 @@ Variables: `MOSTRADOR_URL` (por omisión `http://localhost:8080`), `MOSTRADOR_TO
     "mostrador": {
       "command": "npx",
       "args": ["tsx", "C:/proyectos/mostrador/mcp/src/stdio.ts"],
-      "env": { "MOSTRADOR_URL": "https://TU-APP.fly.dev", "MOSTRADOR_TOKEN": "op_..." }
+      "env": { "MOSTRADOR_URL": "https://mostrador.fly.dev", "MOSTRADOR_TOKEN": "op_..." }
     }
   }
 }
@@ -59,4 +61,12 @@ Variables: `MOSTRADOR_URL` (por omisión `http://localhost:8080`), `MOSTRADOR_TO
 
 ```bash
 npm run http      # POST http://localhost:8787/mcp con Authorization: Bearer <MCP_HTTP_TOKEN>
+```
+
+Publicado en **https://mostrador-mcp.fly.dev/mcp** (`Dockerfile` y `fly.toml` de esta carpeta; guía en
+`docs/DESPLIEGUE.md`, sección 7). Responde 401 sin token válido, 405 a GET y 429 al pasar el límite.
+
+```bash
+claude mcp add --transport http mostrador https://mostrador-mcp.fly.dev/mcp --header "Authorization: Bearer <TOKEN>"
+MCP_HTTP_TOKEN_FILE=../.secrets/mcp-http-token.txt npm run verificar:remoto   # cliente MCP real contra la URL publicada
 ```
