@@ -1,0 +1,33 @@
+# Fly.io: servidor MCP de Mostrador (segunda app, sin volumen). Habla con el backend por HTTPS.
+# Guía: docs/DESPLIEGUE.md, sección "Publicar el MCP".
+app = "mostrador-mcp"
+primary_region = "dfw" # la misma región que el backend
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  MCP_PORT = "8787"
+  MCP_HOST = "0.0.0.0"
+  MCP_LIMITE_POR_MINUTO = "60"
+  # Secretos (NO aquí): fly secrets set MOSTRADOR_URL=... MOSTRADOR_TOKEN=op_... MCP_HTTP_TOKEN=...
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # Siempre encendida: el jurado puede probar en cualquier momento.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

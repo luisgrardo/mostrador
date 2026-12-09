@@ -1,0 +1,10 @@
+node_modules
+dist
+test
+scripts
+coverage
+.env
+.env.*
+*.log
+fly.toml
+Dockerfile
