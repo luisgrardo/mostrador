@@ -39,13 +39,14 @@ class _PantallaVentaState extends State<PantallaVenta> {
     try {
       final cot = await api.cotizar(widget.negocio.id, _cantidades);
       if (!mounted) return;
-      final confirmar = await showModalBottomSheet<bool>(
+      // La liga de pey siempre deposita en la cuenta principal: solo se ofrece en esos negocios.
+      final canal = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
-        builder: (_) => _HojaCotizacion(cot),
+        builder: (_) => _HojaCotizacion(cot, permiteLiga: widget.negocio.destinoModo == 'principal'),
       );
-      if (confirmar == true && mounted) await _confirmar(cot);
+      if (canal != null && mounted) await _confirmar(cot, canal);
     } on ApiException catch (e) {
       _aviso(e.mensaje);
     } finally {
@@ -53,10 +54,15 @@ class _PantallaVentaState extends State<PantallaVenta> {
     }
   }
 
-  Future<void> _confirmar(Cotizacion cot) async {
+  Future<void> _confirmar(Cotizacion cot, String canal) async {
     final api = TiendaScope.leer(context).api;
-    final r = await api.confirmar(cot.id);
+    final r = await api.confirmar(cot.id, canal: canal);
     if (!mounted) return;
+    // Liga: se abre la hoja de compartir de Android (WhatsApp u otra app). El operador envía; la app no.
+    if (r.cobro.esLiga && r.cobro.liga != null && r.cobro.estado == EstadoCobro.pendiente) {
+      await compartirLiga(r.cobro, widget.negocio.nombre);
+      if (!mounted) return;
+    }
     final salida = await Navigator.push<SalidaCobro>(
       context,
       MaterialPageRoute(
@@ -149,7 +155,8 @@ class _PantallaVentaState extends State<PantallaVenta> {
 /// Desglose calculado por el servidor. Confirmar es lo único que genera el QR.
 class _HojaCotizacion extends StatelessWidget {
   final Cotizacion cot;
-  const _HojaCotizacion(this.cot);
+  final bool permiteLiga;
+  const _HojaCotizacion(this.cot, {this.permiteLiga = false});
 
   @override
   Widget build(BuildContext context) {
@@ -190,11 +197,20 @@ class _HojaCotizacion extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cerrar')),
+            OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
           ] else ...[
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text('Confirmar y cobrar ${pesos(cot.total)}')),
+            FilledButton(onPressed: () => Navigator.pop(context, 'qr'), child: Text('Confirmar y cobrar ${pesos(cot.total)}')),
+            if (permiteLiga) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('enviarLiga'),
+                onPressed: () => Navigator.pop(context, 'liga'),
+                icon: const Icon(Icons.send_rounded),
+                label: const Text('Enviar liga por WhatsApp'),
+              ),
+            ],
             const SizedBox(height: 8),
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Corregir')),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Corregir')),
           ],
         ]),
       ),

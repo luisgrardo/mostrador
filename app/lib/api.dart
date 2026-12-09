@@ -147,8 +147,10 @@ class MostradorApi {
       }));
 
   /// Genera el QR una sola vez por cotización; repetir devuelve el mismo cobro.
-  Future<({Cobro cobro, bool repetido})> confirmar(String cotizacionId) async {
-    final j = await _llamar('POST', '/cotizaciones/${Uri.encodeComponent(cotizacionId)}/confirmar');
+  /// canal 'liga': liga de pago de pey para enviar (p. ej. por WhatsApp) en lugar del QR.
+  Future<({Cobro cobro, bool repetido})> confirmar(String cotizacionId, {String canal = 'qr'}) async {
+    final j = await _llamar('POST', '/cotizaciones/${Uri.encodeComponent(cotizacionId)}/confirmar',
+        cuerpo: canal == 'qr' ? null : {'canal': canal});
     return (cobro: Cobro.fromJson(j['cobro'] as Map<String, dynamic>), repetido: j['repetido'] as bool);
   }
 

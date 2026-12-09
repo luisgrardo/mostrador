@@ -9,6 +9,7 @@ import 'package:mostrador/dinero.dart';
 import 'package:mostrador/estado.dart';
 import 'package:mostrador/main.dart';
 import 'package:mostrador/modelos.dart';
+import 'package:mostrador/pantallas/cobro.dart';
 import 'package:mostrador/pantallas/historial.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -237,6 +238,38 @@ void main() {
       expect(find.byTooltip('Configurar'), findsNothing);
       expect(find.byTooltip('Quién puede cobrar'), findsNothing);
       expect(find.byTooltip('Ajustes'), findsOneWidget);
+    });
+  });
+
+  group('liga de pago', () {
+    test('lee canal y liga; el texto para compartir lleva monto, negocio y referencia', () {
+      final c = Cobro.fromJson({
+        ...cobroJson(monto: '0.01'),
+        'canal': 'liga',
+        'qr': null,
+        'liga': 'https://app.pey.mx/payment-link/01LIGA',
+        'referencia': 'Pedido 12',
+      });
+      expect(c.esLiga, isTrue);
+      expect(textoLiga(c, 'Dulce Temporada'),
+          'Hola, te comparto la liga para pagar \$0.01 en Dulce Temporada (Pedido 12): https://app.pey.mx/payment-link/01LIGA');
+      // Cobros viejos sin canal son QR.
+      expect(Cobro.fromJson(cobroJson()).esLiga, isFalse);
+    });
+
+    test('confirmar por liga manda el canal; por QR no manda cuerpo', () async {
+      final cuerpos = <String>[];
+      final api = MostradorApi(
+        url: 'http://x',
+        token: 't',
+        cliente: MockClient((req) async {
+          cuerpos.add(req.body);
+          return http.Response(jsonEncode({'cobro': cobroJson(), 'repetido': false}), 201);
+        }),
+      );
+      await api.confirmar('cot_1', canal: 'liga');
+      await api.confirmar('cot_2');
+      expect(cuerpos, ['{"canal":"liga"}', '']);
     });
   });
 

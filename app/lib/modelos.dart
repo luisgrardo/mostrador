@@ -59,7 +59,10 @@ class Cobro {
   final EstadoCobro estado;
   final String? alerta;
   final String proveedor;
+  /// qr: QR en el mostrador · liga: liga de pago de pey para compartir.
+  final String canal;
   final String? qr;
+  final String? liga;
   final String? errorCodigo;
   final String? errorMensaje;
   final DateTime creadoEn;
@@ -75,7 +78,9 @@ class Cobro {
     required this.estado,
     this.alerta,
     required this.proveedor,
+    this.canal = 'qr',
     this.qr,
+    this.liga,
     this.errorCodigo,
     this.errorMensaje,
     required this.creadoEn,
@@ -85,6 +90,7 @@ class Cobro {
   });
 
   bool get esSimulado => proveedor == 'mock';
+  bool get esLiga => canal == 'liga';
   bool get esFinal => estado != EstadoCobro.pendiente && estado != EstadoCobro.incierto;
 
   factory Cobro.fromJson(Map<String, dynamic> j) {
@@ -97,7 +103,9 @@ class Cobro {
       estado: _estado(j['estado'] as String),
       alerta: j['alerta'] as String?,
       proveedor: j['proveedor'] as String,
+      canal: (j['canal'] as String?) ?? 'qr',
       qr: j['qr'] as String?,
+      liga: j['liga'] as String?,
       errorCodigo: error?['codigo'] as String?,
       errorMensaje: error?['mensaje'] as String?,
       creadoEn: DateTime.parse(j['creadoEn'] as String),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../dinero.dart';
@@ -9,6 +10,18 @@ import '../main.dart';
 import '../modelos.dart';
 import '../tema.dart';
 import 'pagado.dart';
+
+/// Texto que se envía con la liga. Lo comparte el operador; la app no manda mensajes sola.
+String textoLiga(Cobro c, String negocio) {
+  final ref = c.referencia != null && !c.referencia!.startsWith('cot_') ? ' (${c.referencia})' : '';
+  return 'Hola, te comparto la liga para pagar ${pesos(c.monto)} en $negocio$ref: ${c.liga}';
+}
+
+/// Abre la hoja de compartir de Android (WhatsApp, SMS, correo…) con la liga y el texto.
+Future<void> compartirLiga(Cobro c, String negocio) async {
+  if (c.liga == null) return;
+  await SharePlus.instance.share(ShareParams(text: textoLiga(c, negocio), subject: 'Liga de pago · $negocio'));
+}
 
 /// Resultado al cerrar la pantalla de cobro.
 enum SalidaCobro { volver, regenerar }
@@ -93,9 +106,11 @@ class _PantallaCobroState extends State<PantallaCobro> {
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('¿Cancelar el cobro?'),
-        content: const Text(
-          'Si el cliente ya escaneó el QR, pídele que no pague. CoDi no permite anular el QR: vencerá solo en unos minutos.',
-          style: TextStyle(fontSize: 16),
+        content: Text(
+          _cobro.esLiga
+              ? 'Pídele al cliente que no pague la liga: pey no permite anularla. Si aun así paga, el cobro aparecerá con una alerta.'
+              : 'Si el cliente ya escaneó el QR, pídele que no pague. CoDi no permite anular el QR: vencerá solo en unos minutos.',
+          style: const TextStyle(fontSize: 16),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Seguir cobrando')),
@@ -170,13 +185,15 @@ class _PantallaCobroState extends State<PantallaCobro> {
       ),
       body: SafeArea(
         child: switch (c.estado) {
-          EstadoCobro.pendiente || EstadoCobro.pagado => _vistaQr(c),
+          EstadoCobro.pendiente || EstadoCobro.pagado => c.esLiga ? _vistaLiga(c) : _vistaQr(c),
           EstadoCobro.expirado => _vistaFinal(
               icono: Icons.timer_off_rounded,
               color: Colores.pendiente,
-              titulo: 'El QR venció',
-              detalle: 'Nadie pagó a tiempo. Genera un QR nuevo para volver a cobrar ${pesos(c.monto)}.',
-              principal: ('Generar QR nuevo', () => Navigator.pop(context, SalidaCobro.regenerar)),
+              titulo: c.esLiga ? 'La liga venció' : 'El QR venció',
+              detalle: c.esLiga
+                  ? 'Pasaron 24 h sin pago. Si el cliente aún paga la liga, Mostrador lo registrará con una alerta.'
+                  : 'Nadie pagó a tiempo. Genera un QR nuevo para volver a cobrar ${pesos(c.monto)}.',
+              principal: (c.esLiga ? 'Cotizar de nuevo' : 'Generar QR nuevo', () => Navigator.pop(context, SalidaCobro.regenerar)),
             ),
           EstadoCobro.cancelado => _vistaFinal(
               icono: Icons.block_rounded,
@@ -203,6 +220,59 @@ class _PantallaCobroState extends State<PantallaCobro> {
             ),
         },
       ),
+    );
+  }
+
+  /// Liga enviada: se espera el pago (llega por webhook o conciliación) y la pantalla pasa sola a PAGADO.
+  Widget _vistaLiga(Cobro c) {
+    final negocio = widget.negocio ?? 'Mostrador';
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Liga de pago', textAlign: TextAlign.center, style: TextStyle(fontSize: 18, color: Colores.apagado, fontWeight: FontWeight.w600)),
+        FittedBox(
+          child: Text(pesos(c.monto),
+              style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w900, letterSpacing: -2, height: 1.1)),
+        ),
+        Text(c.concepto, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: Colores.apagado)),
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colores.fondo,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colores.marca, width: 2),
+          ),
+          child: SelectableText(c.liga ?? 'Creando liga…', style: const TextStyle(fontSize: 15)),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'El cliente puede pagar con CoDi o con tarjeta (con tarjeta, pey le cobra una comisión). '
+          'La liga no se puede anular; Mostrador la da por vencida a las 24 h.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: Colores.apagado),
+        ),
+        const SizedBox(height: 16),
+        const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _Pulso(),
+          SizedBox(width: 10),
+          Text('Esperando pago', style: TextStyle(fontSize: 16, color: Colores.apagado)),
+        ]),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          key: const Key('compartirLiga'),
+          onPressed: c.liga == null ? null : () => compartirLiga(c, negocio),
+          icon: const Icon(Icons.send_rounded),
+          label: const Text('Compartir otra vez'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: Colores.error),
+          onPressed: _ocupado ? null : _cancelar,
+          icon: const Icon(Icons.close_rounded),
+          label: const Text('Cancelar cobro'),
+        ),
+      ]),
     );
   }
 
