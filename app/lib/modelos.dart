@@ -238,7 +238,8 @@ class Negocio {
 }
 
 class LineaCotizacion {
-  final String productoId;
+  /// null en cobros de monto libre.
+  final String? productoId;
   final String nombre;
   final int cantidad;
   final int precioUnitario;
@@ -246,7 +247,7 @@ class LineaCotizacion {
   const LineaCotizacion(this.productoId, this.nombre, this.cantidad, this.precioUnitario, this.subtotal);
 
   factory LineaCotizacion.fromJson(Map<String, dynamic> j) => LineaCotizacion(
-        j['productoId'] as String,
+        j['productoId'] as String?,
         j['nombre'] as String,
         j['cantidad'] as int,
         centavosDe(j['precioUnitario'] as String),
@@ -254,7 +255,7 @@ class LineaCotizacion {
       );
 
   /// Para el comprobante (mismo formato que las cuentas del restaurante).
-  LineaCuenta comoLineaCuenta() => LineaCuenta(Producto(id: productoId, nombre: nombre, precio: precioUnitario), cantidad);
+  LineaCuenta comoLineaCuenta() => LineaCuenta(Producto(id: productoId ?? 'monto', nombre: nombre, precio: precioUnitario), cantidad);
 }
 
 /// Importe calculado por el backend con el catálogo de ese momento.

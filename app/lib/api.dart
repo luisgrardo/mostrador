@@ -126,6 +126,15 @@ class MostradorApi {
         ],
       }));
 
+  /// Monto libre que dicta el operador; el servidor valida el tope y decide la cuenta.
+  Future<Cotizacion> cotizarMonto(String negocioId, String monto, {String? referencia, String? detalle}) async =>
+      Cotizacion.fromJson(await _llamar('POST', '/cotizaciones', cuerpo: {
+        'negocioId': negocioId,
+        'monto': monto,
+        if (referencia != null && referencia.trim().isNotEmpty) 'referencia': referencia.trim(),
+        if (detalle != null && detalle.trim().isNotEmpty) 'detalle': detalle.trim(),
+      }));
+
   /// Genera el QR una sola vez por cotización; repetir devuelve el mismo cobro.
   Future<({Cobro cobro, bool repetido})> confirmar(String cotizacionId) async {
     final j = await _llamar('POST', '/cotizaciones/${Uri.encodeComponent(cotizacionId)}/confirmar');
