@@ -1,7 +1,7 @@
 # Fly.io: backend de Mostrador. Cambia "app" por el nombre de tu app (debe ser único en Fly).
 # Guía completa: docs/DESPLIEGUE.md
-app = "mostrador-cambia-este-nombre"
-primary_region = "qro" # Querétaro
+app = "mostrador"
+primary_region = "dfw" # Dallas: la región más cercana a México que ofrece Fly (ya no hay Querétaro)
 
 [build]
   dockerfile = "Dockerfile"

@@ -18,7 +18,7 @@ por ejemplo `mostrador-tunegocio`. Tu URL será `https://mostrador-tunegocio.fly
 
 ```powershell
 fly apps create mostrador-tunegocio
-fly volumes create mostrador_data --region qro --size 1 --app mostrador-tunegocio
+fly volumes create mostrador_data --region dfw --size 1 --app mostrador-tunegocio
 ```
 
 ## 2. Registrar el webhook en pey (antes del primer despliegue)
