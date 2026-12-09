@@ -98,6 +98,18 @@ function backendFalso(opc: { confirmar?: ClienteBackend['confirmar']; cobroModo?
       llamadas.push({ op: 'listar', args: f });
       return [cobro({ estado: 'pagado' }), cobro({ id: 'cob_2', monto: '40.00', estado: 'pagado' }), cobro({ id: 'cob_3' })];
     },
+    async resumenDia(f) {
+      llamadas.push({ op: 'resumen', args: f });
+      const t = (total: string, cobros: number) => ({ total, cobros });
+      return {
+        fecha: f.fecha ?? '2026-12-09',
+        zona: 'America/Mexico_City',
+        pagado: t('0.06', 2),
+        pendiente: t('0.02', 1),
+        porPersona: [{ id: 'opr_1', nombre: 'Operador de prueba', pagado: t('0.06', 2), pendiente: t('0.02', 1) }],
+        porNegocio: [{ id: 'neg_1', nombre: 'Taquilla', pagado: t('0.06', 2), pendiente: t('0.02', 1) }],
+      };
+    },
     async cancelarCobro(id) {
       llamadas.push({ op: 'cancelar', args: id });
       if (id === 'cob_pagado') throw new ErrorBackend(409, 'COBRO_YA_PAGADO', 'El cobro ya fue pagado; no se puede cancelar.');
@@ -123,7 +135,7 @@ async function conectar(backend: ClienteBackend) {
 }
 
 const texto = (r: any) => r.content.find((c: any) => c.type === 'text')?.text as string;
-const HERRAMIENTAS = ['cancelar_cobro', 'confirmar_cobro', 'consultar_cobro', 'cotizar', 'listar_cobros', 'listar_negocios'];
+const HERRAMIENTAS = ['cancelar_cobro', 'confirmar_cobro', 'consultar_cobro', 'cotizar', 'listar_cobros', 'listar_negocios', 'resumen_dia'];
 
 describe('herramientas MCP', () => {
   it('expone el flujo cotizar/confirmar; solo cotizar recibe un monto (el que dicta el operador)', async () => {
@@ -278,6 +290,20 @@ describe('herramientas MCP', () => {
     expect(llamadas[0]).toEqual({ op: 'listar', args: { estado: 'pagado', limite: 5 } });
     expect(r.structuredContent.totalPagado).toBe('200.00');
     const malo: any = await c.callTool({ name: 'listar_cobros', arguments: { estado: 'raro' } });
+    expect(malo.isError).toBe(true);
+  });
+
+  it('resumen_dia muestra lo que suma el servidor y pasa la fecha', async () => {
+    const { b, llamadas } = backendFalso();
+    const c = await conectar(b);
+    const r: any = await c.callTool({ name: 'resumen_dia', arguments: {} });
+    expect(texto(r)).toContain('Pagado: $0.06 MXN en 2 cobro(s)');
+    expect(texto(r)).toContain('Pendiente: $0.02 MXN en 1 cobro(s)');
+    expect(texto(r)).toContain('- Operador de prueba: $0.06');
+    expect(r.structuredContent.fecha).toBe('2026-12-09');
+    await c.callTool({ name: 'resumen_dia', arguments: { fecha: '2026-12-08' } });
+    expect(llamadas.filter((l) => l.op === 'resumen').map((l) => l.args)).toEqual([{}, { fecha: '2026-12-08' }]);
+    const malo: any = await c.callTool({ name: 'resumen_dia', arguments: { fecha: 'ayer' } });
     expect(malo.isError).toBe(true);
   });
 

@@ -70,6 +70,19 @@ export class ErrorBackend extends Error {
   }
 }
 
+export interface TotalResumen {
+  pagado: { total: string; cobros: number };
+  pendiente: { total: string; cobros: number };
+}
+
+/** Resumen del día calculado por el backend (hora de la Ciudad de México). */
+export interface ResumenDia extends TotalResumen {
+  fecha: string;
+  zona: string;
+  porPersona: ({ id: string; nombre: string } & TotalResumen)[];
+  porNegocio: ({ id: string; nombre: string } & TotalResumen)[];
+}
+
 export interface ClienteBackend {
   listarNegocios(): Promise<Negocio[]>;
   cotizar(
@@ -82,6 +95,7 @@ export interface ClienteBackend {
   consultarCobro(id: string): Promise<Cobro>;
   listarCobros(f: { estado?: string; limite?: number }): Promise<Cobro[]>;
   cancelarCobro(id: string): Promise<Cobro>;
+  resumenDia(f: { fecha?: string }): Promise<ResumenDia>;
 }
 
 export function crearClienteBackend(baseUrl: string, token: string, fetchImpl: typeof fetch = fetch): ClienteBackend {
@@ -126,5 +140,6 @@ export function crearClienteBackend(baseUrl: string, token: string, fetchImpl: t
       return (await llamar<{ cobros: Cobro[] }>('GET', `/charges${q ? `?${q}` : ''}`)).cobros;
     },
     cancelarCobro: (c) => llamar<Cobro>('POST', `/charges/${id(c)}/cancel`),
+    resumenDia: (f) => llamar<ResumenDia>('GET', `/resumen${f.fecha ? `?fecha=${id(f.fecha)}` : ''}`),
   };
 }

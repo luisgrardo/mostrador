@@ -70,7 +70,7 @@ function textoCotizacion(c: Cotizacion): string {
 
 export function crearServidorMcp(backend: ClienteBackend): McpServer {
   const server = new McpServer(
-    { name: 'mostrador', version: '0.3.0' },
+    { name: 'mostrador', version: '0.4.0' },
     {
       instructions:
         'Mostrador cobra con CoDi (pagos SPEI desde la app del banco) a través del API de pey, para los negocios que ' +
@@ -84,7 +84,8 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
         'Nunca llames a confirmar_cobro sin que el operador haya confirmado ese total en la conversación. Nunca digas que un ' +
         'cobro se pagó sin confirmarlo con consultar_cobro. Si un cobro queda "incierto", no generes otro: explícale al ' +
         'operador y deja que decida. Si el servidor rechaza un monto por el tope o porque los cobros están pausados, díselo ' +
-        'tal cual al operador; no lo dividas en varios cobros para esquivar el tope.',
+        'tal cual al operador; no lo dividas en varios cobros para esquivar el tope. ' +
+        'Para "¿cuánto llevamos hoy?" usa resumen_dia: el servidor ya suma; no recalcules a partir de listar_cobros.',
     },
   );
 
@@ -294,6 +295,41 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
       try {
         const c = await backend.cancelarCobro(id);
         return ok(lineaEstado(c), resumen(c));
+      } catch (e) {
+        return fallo(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'resumen_dia',
+    {
+      title: 'Resumen del día',
+      description:
+        'Corte del día en hora de la Ciudad de México: total pagado, número de cobros, pendientes y quién cobró. ' +
+        'Lo calcula el servidor. Con el token de un operador solo incluye los cobros que ese operador generó.',
+      inputSchema: {
+        fecha: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD')
+          .optional()
+          .describe('Día a consultar (AAAA-MM-DD). Por omisión, hoy en la Ciudad de México.'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ fecha }) => {
+      try {
+        const r = await backend.resumenDia({ fecha });
+        const linea = (x: { nombre: string; pagado: { total: string; cobros: number }; pendiente: { total: string; cobros: number } }) =>
+          `- ${x.nombre}: $${x.pagado.total} en ${x.pagado.cobros} cobro(s) pagado(s)` +
+          (x.pendiente.cobros ? `, ${x.pendiente.cobros} pendiente(s) por $${x.pendiente.total}` : '');
+        const texto =
+          `Resumen del ${r.fecha} (hora de la Ciudad de México):\n` +
+          `Pagado: $${r.pagado.total} MXN en ${r.pagado.cobros} cobro(s). ` +
+          `Pendiente: $${r.pendiente.total} MXN en ${r.pendiente.cobros} cobro(s).` +
+          (r.porPersona.length ? `\nQuién cobró:\n${r.porPersona.map(linea).join('\n')}` : '') +
+          (r.porNegocio.length > 1 ? `\nPor negocio:\n${r.porNegocio.map(linea).join('\n')}` : '');
+        return ok(texto, r as unknown as Record<string, unknown>);
       } catch (e) {
         return fallo(e);
       }

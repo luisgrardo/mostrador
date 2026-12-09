@@ -28,7 +28,7 @@ function revisar(ok: boolean, texto: string) {
   if (!ok) fallas++;
 }
 
-const ESPERADAS = ['listar_negocios', 'cotizar', 'confirmar_cobro', 'consultar_cobro', 'listar_cobros', 'cancelar_cobro'];
+const ESPERADAS = ['listar_negocios', 'cotizar', 'confirmar_cobro', 'consultar_cobro', 'listar_cobros', 'cancelar_cobro', 'resumen_dia'];
 
 console.log(`MCP: ${url.href} (token …${token.slice(-4)})`);
 
