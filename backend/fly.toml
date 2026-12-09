@@ -14,6 +14,10 @@ primary_region = "dfw" # Dallas: la región más cercana a México que ofrece Fl
   CHARGE_EXPIRATION_SECONDS = "600"
   RECONCILE_INTERVAL_SECONDS = "20"
   LOG_LEVEL = "info"
+  # Tope por cobro mientras se prueba con la cuenta de pruebas de pey (lo pagado ahí no se devuelve).
+  MAX_COBRO = "1.00"
+  # "0" pausa los cobros nuevos sin afectar webhooks ni consultas.
+  COBROS_ACTIVOS = "1"
   # PUBLIC_URL se define al desplegar: https://<app>.fly.dev
   # Secretos (NO aquí): fly secrets set PEY_API_KEY=... PEY_WEBHOOK_SECRET=... MOSTRADOR_TOKEN=...
 

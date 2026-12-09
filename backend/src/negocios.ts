@@ -46,17 +46,24 @@ export interface Negocio {
 }
 
 export interface LineaCotizacion {
-  productoId: string;
+  /** null en cotizaciones de monto libre. */
+  productoId: string | null;
   nombre: string;
   cantidad: number;
   precioUnitario: string;
   subtotal: string;
 }
 
+export type TipoCotizacion = 'catalogo' | 'monto';
+
 export interface Cotizacion {
   id: string;
   negocioId: string;
   negocio: string;
+  /** catalogo: artículos con precios del servidor; monto: monto libre dictado por el operador. */
+  tipo: TipoCotizacion;
+  referencia: string | null;
+  detalle: string | null;
   lineas: LineaCotizacion[];
   total: string;
   moneda: 'MXN';
@@ -128,7 +135,14 @@ interface FilaCotizacion {
   created_at: number;
   expires_at: number;
   cobro_id: string | null;
+  tipo: TipoCotizacion;
+  referencia: string | null;
+  detalle: string | null;
 }
+
+export type EntradaCotizar =
+  | { negocioId: string; articulos: { productoId: string; cantidad: number }[]; monto?: undefined }
+  | { negocioId: string; monto: unknown; referencia?: string; detalle?: string; articulos?: undefined };
 
 const iso = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString());
 const id = (prefijo: string) => `${prefijo}_${Date.now().toString(36)}${randomBytes(5).toString('hex')}`;
@@ -294,6 +308,10 @@ export class ServicioNegocios {
     const existentes = new Map(
       (this.db.prepare('SELECT * FROM productos WHERE negocio_id = ?').all(nid) as FilaProducto[]).map((p) => [p.id, p]),
     );
+    // El tope por cobro aplica también al catálogo: se valida todo antes de escribir.
+    for (const p of productos) {
+      if (p.activo !== false) this.cobros.exigirTope(aCentavos(p.precio), `El precio de ${p.nombre.trim() || 'un producto'}`);
+    }
     const vistos = new Set<string>();
     productos.forEach((p, orden) => {
       const nombre = p.nombre.trim();
@@ -329,6 +347,9 @@ export class ServicioNegocios {
       id: f.id,
       negocioId: f.negocio_id,
       negocio: n.nombre,
+      tipo: f.tipo,
+      referencia: f.referencia,
+      detalle: f.detalle,
       lineas: JSON.parse(f.lineas) as LineaCotizacion[],
       total: aTexto(f.total_cents),
       moneda: 'MXN',
@@ -351,11 +372,12 @@ export class ServicioNegocios {
   }
 
   /** Calcula el importe con el catálogo actual. No llama a pey ni crea cobros. */
-  cotizar(p: Principal, e: { negocioId: string; articulos: { productoId: string; cantidad: number }[] }): Cotizacion {
+  cotizar(p: Principal, e: EntradaCotizar): Cotizacion {
     const n = this.filaNegocio(e.negocioId);
     if (!n || !n.activo || !this.puedeUsar(p, e.negocioId)) {
       throw new ErrorMostrador(404, 'NEGOCIO_NO_ENCONTRADO', 'No existe ese negocio o no tienes permiso para cobrar en él.');
     }
+    if (e.articulos === undefined) return this.cotizarMonto(p, n, e);
     if (!e.articulos.length) throw new ErrorMostrador(400, 'SOLICITUD_INVALIDA', 'Indica al menos un artículo.');
 
     const catalogo = new Map(
@@ -382,18 +404,57 @@ export class ServicioNegocios {
       lineas.push({ productoId: pid, nombre: prod.nombre, cantidad, precioUnitario: aTexto(prod.precio_cents), subtotal: aTexto(subtotal) });
     }
     if (total > MAX_CENTAVOS) throw new ErrorMostrador(400, 'MONTO_INVALIDO', `El total supera el máximo de $${aTexto(MAX_CENTAVOS)}.`);
+    this.cobros.exigirTope(total, 'El total');
 
     const resumen =
       lineas.length === 1 && lineas[0] ? `${lineas[0].cantidad} ${lineas[0].nombre}` : `${lineas.reduce((s, l) => s + l.cantidad, 0)} artículos`;
-    const concepto = `${n.nombre}: ${resumen}`.slice(0, 140);
+    return this.guardarCotizacion(p, n, { tipo: 'catalogo', lineas, total, concepto: `${n.nombre}: ${resumen}` });
+  }
+
+  /**
+   * Monto libre: el operador dicta el importe (el agente nunca lo inventa). La cuenta destino la
+   * sigue decidiendo el negocio y el tope por cobro aplica igual que en el catálogo.
+   */
+  private cotizarMonto(p: Principal, n: FilaNegocio, e: { monto: unknown; referencia?: string; detalle?: string }): Cotizacion {
+    let total: number;
+    try {
+      total = aCentavos(e.monto);
+    } catch (err) {
+      throw new ErrorMostrador(400, 'MONTO_INVALIDO', (err as Error).message);
+    }
+    this.cobros.exigirTope(total);
+    const referencia = e.referencia?.trim() || null;
+    const detalle = e.detalle?.trim() || null;
+    const nombre = detalle ?? (referencia ? `Cobro ${referencia}` : 'Cobro');
+    const lineas: LineaCotizacion[] = [{ productoId: null, nombre, cantidad: 1, precioUnitario: aTexto(total), subtotal: aTexto(total) }];
+    return this.guardarCotizacion(p, n, { tipo: 'monto', lineas, total, concepto: `${n.nombre}: ${nombre}`, referencia, detalle });
+  }
+
+  private guardarCotizacion(
+    p: Principal,
+    n: FilaNegocio,
+    c: { tipo: TipoCotizacion; lineas: LineaCotizacion[]; total: number; concepto: string; referencia?: string | null; detalle?: string | null },
+  ): Cotizacion {
     const t = this.ahora();
     const cid = id('cot');
     this.db
       .prepare(
-        `INSERT INTO cotizaciones (id, negocio_id, lineas, total_cents, concepto, creada_por, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO cotizaciones (id, negocio_id, lineas, total_cents, concepto, creada_por, created_at, expires_at, tipo, referencia, detalle)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(cid, n.id, JSON.stringify(lineas), total, concepto, p.rol === 'admin' ? 'admin' : p.id, t, t + this.opciones.vigenciaCotizacionSegundos * 1000);
+      .run(
+        cid,
+        n.id,
+        JSON.stringify(c.lineas),
+        c.total,
+        c.concepto.slice(0, 140),
+        p.rol === 'admin' ? 'admin' : p.id,
+        t,
+        t + this.opciones.vigenciaCotizacionSegundos * 1000,
+        c.tipo,
+        c.referencia ?? null,
+        c.detalle ?? null,
+      );
     return this.obtenerCotizacion(p, cid);
   }
 
@@ -418,7 +479,7 @@ export class ServicioNegocios {
     }
     try {
       const cobro = await this.cobros.crear(
-        { monto: aTexto(f.total_cents), concepto: f.concepto, referencia: f.id },
+        { monto: aTexto(f.total_cents), concepto: f.concepto, referencia: f.referencia ?? f.id },
         { negocioId: n.id, cotizacionId: f.id, bankAccountId: n.destino_bank_account_id ?? undefined },
       );
       return { cobro, repetido: false };

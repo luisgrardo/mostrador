@@ -20,8 +20,15 @@ const esquema = z
     LOG_LEVEL: z.string().default('info'),
     // Orígenes permitidos para la vista previa web, separados por coma. Vacío = sin CORS.
     CORS_ORIGINS: z.string().optional().default(''),
+    // Tope por cobro, como monto ("1.00"). Vacío = el máximo general de 1000000.00.
+    MAX_COBRO: z.string().optional().default(''),
+    // "0" bloquea cobros nuevos (webhooks, conciliación y consultas siguen funcionando).
+    COBROS_ACTIVOS: z.enum(['0', '1']).default('1'),
   })
   .superRefine((c, ctx) => {
+    if (c.MAX_COBRO && !/^(0|[1-9]\d{0,6})(\.\d{1,2})?$/.test(c.MAX_COBRO.trim())) {
+      ctx.addIssue({ code: 'custom', path: ['MAX_COBRO'], message: 'MAX_COBRO debe ser un monto como "1.00"' });
+    }
     if (c.PROVIDER === 'pey') {
       if (!c.PEY_API_KEY) ctx.addIssue({ code: 'custom', message: 'PEY_API_KEY es obligatoria con PROVIDER=pey' });
       if (!c.PEY_WEBHOOK_SECRET.startsWith('whsec_'))

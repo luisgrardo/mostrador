@@ -5,8 +5,8 @@ import { ESTADOS, ServicioCobros, type Cobro } from './charges.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
-import { MontoInvalidoError, aCentavos } from './money.js';
-import { ServicioNegocios, type Principal } from './negocios.js';
+import { MontoInvalidoError, aCentavos, aTexto } from './money.js';
+import { ServicioNegocios, type EntradaCotizar, type Principal } from './negocios.js';
 import { MockProvider } from './pey/mock.js';
 import type { PaymentProvider } from './pey/types.js';
 import { ProcesadorWebhooks } from './webhooks.js';
@@ -19,7 +19,11 @@ declare module 'fastify' {
 }
 
 export interface Dependencias {
-  config: Pick<Config, 'MOSTRADOR_TOKEN' | 'PEY_WEBHOOK_SECRET' | 'CHARGE_EXPIRATION_SECONDS'> & { CORS_ORIGINS?: string };
+  config: Pick<Config, 'MOSTRADOR_TOKEN' | 'PEY_WEBHOOK_SECRET' | 'CHARGE_EXPIRATION_SECONDS'> & {
+    CORS_ORIGINS?: string;
+    MAX_COBRO?: string;
+    COBROS_ACTIVOS?: '0' | '1';
+  };
   db: Db;
   /** Recibe el logger de Fastify para que el cliente de pey registre requestIds. */
   crearProveedor: (log: FastifyInstance['log']) => PaymentProvider;
@@ -66,13 +70,27 @@ const esquemaActualizarNegocio = z.object({
   destino: esquemaDestino.optional(),
 });
 
-const esquemaCotizar = z.object({
-  negocioId: z.string().min(1, 'negocioId es obligatorio'),
-  articulos: z
-    .array(z.object({ productoId: z.string().min(1), cantidad: z.number().int() }))
-    .min(1, 'indica al menos un artículo')
-    .max(50),
-});
+// Exactamente una forma: artículos del catálogo o un monto libre dictado por el operador.
+const esquemaCotizar = z
+  .object({
+    negocioId: z.string().min(1, 'negocioId es obligatorio'),
+    articulos: z
+      .array(z.object({ productoId: z.string().min(1), cantidad: z.number().int() }))
+      .min(1, 'indica al menos un artículo')
+      .max(50)
+      .optional(),
+    monto: z.union([z.string(), z.number()]).optional(),
+    referencia: z.string().trim().max(60, 'referencia admite máximo 60 caracteres').optional(),
+    detalle: z.string().trim().max(140, 'detalle admite máximo 140 caracteres').optional(),
+  })
+  .superRefine((e, ctx) => {
+    if ((e.articulos === undefined) === (e.monto === undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'indica articulos (catálogo) o monto (monto libre), pero no ambos' });
+    }
+    if (e.articulos && (e.referencia || e.detalle)) {
+      ctx.addIssue({ code: 'custom', message: 'referencia y detalle solo aplican con monto libre' });
+    }
+  });
 
 const esquemaOperador = z.object({
   nombre: z.string().trim().min(1, 'nombre es obligatorio').max(60),
@@ -98,7 +116,16 @@ export function construirApp(d: Dependencias) {
   });
 
   const proveedor = d.crearProveedor(app.log);
-  const cobros = new ServicioCobros(d.db, proveedor, { expiracionSegundos: d.config.CHARGE_EXPIRATION_SECONDS }, d.ahora);
+  const cobros = new ServicioCobros(
+    d.db,
+    proveedor,
+    {
+      expiracionSegundos: d.config.CHARGE_EXPIRATION_SECONDS,
+      maxCentavos: d.config.MAX_COBRO ? aCentavos(d.config.MAX_COBRO) : undefined,
+      cobrosActivos: d.config.COBROS_ACTIVOS !== '0',
+    },
+    d.ahora,
+  );
   const webhooks = new ProcesadorWebhooks(d.config.PEY_WEBHOOK_SECRET, d.db, cobros, app.log);
   const negocios = new ServicioNegocios(d.db, proveedor, cobros, { vigenciaCotizacionSegundos: 600 }, d.ahora);
   const tokenEsperado = hash(d.config.MOSTRADOR_TOKEN);
@@ -171,7 +198,11 @@ export function construirApp(d: Dependencias) {
   app.get('/health', async () => ({ ok: true, proveedor: proveedor.nombre }));
 
   // Quién soy: rol y negocios en los que puedo cobrar.
-  app.get('/yo', async (req) => req.principal);
+  // Quién soy y los límites vigentes (la app y el agente los muestran antes de cobrar).
+  app.get('/yo', async (req) => ({
+    ...req.principal,
+    limites: { maxCobro: aTexto(cobros.maxCentavos), cobrosActivos: cobros.cobrosActivos },
+  }));
 
   // Cobro directo con monto calculado por el cliente (flujo del restaurante). Solo el dueño.
   app.post('/charges', async (req, reply) => {
@@ -219,7 +250,11 @@ export function construirApp(d: Dependencias) {
 
   // Cotizar: el backend calcula el importe con su catálogo. No llama a pey.
   app.post('/cotizaciones', async (req, reply) => {
-    return reply.status(201).send(negocios.cotizar(req.principal, esquemaCotizar.parse(req.body ?? {})));
+    const e = esquemaCotizar.parse(req.body ?? {});
+    const entrada: EntradaCotizar = e.articulos
+      ? { negocioId: e.negocioId, articulos: e.articulos }
+      : { negocioId: e.negocioId, monto: e.monto, referencia: e.referencia, detalle: e.detalle };
+    return reply.status(201).send(negocios.cotizar(req.principal, entrada));
   });
 
   app.get<{ Params: { id: string } }>('/cotizaciones/:id', async (req) => negocios.obtenerCotizacion(req.principal, req.params.id));

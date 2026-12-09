@@ -60,6 +60,22 @@ function migrar(db: Db): void {
   `);
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version < 2) migrarV2(db);
+  if (version < 3) migrarV3(db);
+}
+
+/**
+ * v3: cotizaciones de monto libre. "tipo" distingue catálogo de monto dictado por el operador;
+ * referencia y detalle viajan al cobro. Solo agrega columnas, no reconstruye tablas.
+ */
+function migrarV3(db: Db): void {
+  db.transaction(() => {
+    db.exec(`
+      ALTER TABLE cotizaciones ADD COLUMN tipo TEXT NOT NULL DEFAULT 'catalogo' CHECK (tipo IN ('catalogo', 'monto'));
+      ALTER TABLE cotizaciones ADD COLUMN referencia TEXT;
+      ALTER TABLE cotizaciones ADD COLUMN detalle TEXT;
+    `);
+    db.pragma('user_version = 3');
+  })();
 }
 
 const COLUMNAS_COBRO_V1 =

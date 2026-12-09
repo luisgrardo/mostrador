@@ -13,7 +13,9 @@ export interface Entrega {
 }
 
 /** App en memoria con reloj controlable. El mock entrega sus webhooks vía app.inject. */
-export function crearEntorno(opts: { proveedor?: PaymentProvider; perderWebhooks?: boolean } = {}) {
+export function crearEntorno(
+  opts: { proveedor?: PaymentProvider; perderWebhooks?: boolean; config?: { MAX_COBRO?: string; COBROS_ACTIVOS?: '0' | '1' } } = {},
+) {
   const reloj = { t: Date.UTC(2026, 11, 4, 18, 0, 0) };
   const secreto = generarSecretoMock();
   const entregas: Entrega[] = [];
@@ -23,7 +25,7 @@ export function crearEntorno(opts: { proveedor?: PaymentProvider; perderWebhooks
   };
 
   const { app, cobros, proveedor } = construirApp({
-    config: { MOSTRADOR_TOKEN: TOKEN, PEY_WEBHOOK_SECRET: secreto, CHARGE_EXPIRATION_SECONDS: 600 },
+    config: { MOSTRADOR_TOKEN: TOKEN, PEY_WEBHOOK_SECRET: secreto, CHARGE_EXPIRATION_SECONDS: 600, ...opts.config },
     db,
     ahora: () => reloj.t,
     crearProveedor: () =>

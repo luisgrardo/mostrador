@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
-import { aCentavos, aTexto } from './money.js';
+import { MAX_CENTAVOS, aCentavos, aTexto } from './money.js';
 import type { PaymentProvider } from './pey/types.js';
 
 /**
@@ -116,13 +116,21 @@ export function nuevoIdCobro(): string {
   return `cob_${Date.now().toString(36)}${randomBytes(6).toString('hex')}`;
 }
 
+export interface OpcionesServicioCobros {
+  expiracionSegundos: number;
+  /** Tope por cobro en centavos (MAX_COBRO). Por omisión, el máximo general. */
+  maxCentavos?: number;
+  /** false = interruptor COBROS_ACTIVOS=0: no se crean cobros nuevos. */
+  cobrosActivos?: boolean;
+}
+
 export class ServicioCobros {
   readonly bus = new EventEmitter();
 
   constructor(
     private readonly db: Db,
     private readonly proveedor: PaymentProvider,
-    private readonly opciones: { expiracionSegundos: number },
+    private readonly opciones: OpcionesServicioCobros,
     private readonly ahora: () => number = Date.now,
   ) {
     this.bus.setMaxListeners(1000);
@@ -130,6 +138,28 @@ export class ServicioCobros {
 
   get nombreProveedor() {
     return this.proveedor.nombre;
+  }
+
+  get maxCentavos(): number {
+    return Math.min(this.opciones.maxCentavos ?? MAX_CENTAVOS, MAX_CENTAVOS);
+  }
+
+  get cobrosActivos(): boolean {
+    return this.opciones.cobrosActivos ?? true;
+  }
+
+  /** Tope por cobro: lo usan el cobro directo, la cotización y el catálogo. */
+  exigirTope(centavos: number, que = 'El monto'): void {
+    if (centavos > this.maxCentavos) {
+      throw new ErrorMostrador(422, 'MONTO_SOBRE_TOPE', `${que} (${aTexto(centavos)}) supera el tope por cobro de ${aTexto(this.maxCentavos)}.`);
+    }
+  }
+
+  /** Interruptor COBROS_ACTIVOS: solo frena cobros nuevos. */
+  exigirCobrosActivos(): void {
+    if (!this.cobrosActivos) {
+      throw new ErrorMostrador(503, 'COBROS_PAUSADOS', 'Los cobros nuevos están pausados por el comercio (COBROS_ACTIVOS=0). Las consultas y los pagos en curso siguen funcionando.');
+    }
   }
 
   private emitir(c: Cobro) {
@@ -202,6 +232,8 @@ export class ServicioCobros {
 
   async crear(n: NuevoCobro, o: OpcionesCobro = {}): Promise<Cobro> {
     const amountCents = aCentavos(n.monto);
+    this.exigirCobrosActivos();
+    this.exigirTope(amountCents);
     const concepto = n.concepto.trim();
     const referencia = n.referencia?.trim() || null;
     const id = nuevoIdCobro();

@@ -194,7 +194,7 @@ describe('operadores: quién puede cobrar', () => {
     expect(ajeno.status).toBe(404);
   });
 
-  it('el operador no puede cobrar montos libres, cambiar precios ni ver cobros ajenos', async () => {
+  it('el operador no usa POST /charges, no cambia precios ni ve cobros ajenos', async () => {
     const { t, negocio, restaurante, h } = await preparar();
     expect((await t.pedir('POST', '/charges', { monto: '10.00', concepto: 'x' }, h)).status).toBe(403);
     expect((await t.pedir('PUT', `/negocios/${negocio.id}/productos`, { productos: [] }, h)).status).toBe(403);
