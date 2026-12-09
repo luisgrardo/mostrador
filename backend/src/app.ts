@@ -6,7 +6,7 @@ import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
 import { MontoInvalidoError, aCentavos, aTexto } from './money.js';
-import { ServicioNegocios, type EntradaCotizar, type Principal } from './negocios.js';
+import { GIROS, ServicioNegocios, type EntradaCotizar, type Principal } from './negocios.js';
 import { MockProvider } from './pey/mock.js';
 import type { PaymentProvider } from './pey/types.js';
 import { ProcesadorWebhooks } from './webhooks.js';
@@ -60,12 +60,14 @@ const esquemaProducto = z.object({
 
 const esquemaNegocio = z.object({
   nombre: z.string().trim().min(1, 'nombre es obligatorio').max(60),
+  giro: z.enum(GIROS).optional(),
   destino: esquemaDestino.optional(),
   productos: z.array(esquemaProducto).max(100).optional(),
 });
 
 const esquemaActualizarNegocio = z.object({
   nombre: z.string().trim().min(1).max(60).optional(),
+  giro: z.enum(GIROS).optional(),
   activo: z.boolean().optional(),
   destino: esquemaDestino.optional(),
 });

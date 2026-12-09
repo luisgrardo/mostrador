@@ -20,6 +20,10 @@ export type ModoDestino = 'ninguno' | 'principal' | 'cuenta';
 /** real: QR CoDi de verdad · simulado: backend en modo mock · solo_cotizacion: sin destino autorizado. */
 export type ModoCobro = 'real' | 'simulado' | 'solo_cotizacion';
 
+/** Giro del negocio: solo cambia el vocabulario de la app (pedido, mesa, folio…), no las reglas de cobro. */
+export const GIROS = ['general', 'reposteria', 'restaurante', 'taquilla', 'tienda'] as const;
+export type Giro = (typeof GIROS)[number];
+
 export interface Producto {
   id: string;
   nombre: string;
@@ -31,6 +35,7 @@ export interface Negocio {
   id: string;
   nombre: string;
   tipo: 'por_cantidad';
+  giro: Giro;
   cobro: ModoCobro;
   destino: {
     modo: ModoDestino;
@@ -92,6 +97,7 @@ export interface DestinoEntrada {
 
 export interface NegocioEntrada {
   nombre: string;
+  giro?: Giro;
   destino?: DestinoEntrada;
   productos?: ProductoEntrada[];
 }
@@ -107,6 +113,7 @@ interface FilaNegocio {
   id: string;
   nombre: string;
   tipo: 'por_cantidad';
+  giro: Giro;
   destino_modo: ModoDestino;
   destino_bank_account_id: string | null;
   destino_alias: string | null;
@@ -201,6 +208,7 @@ export class ServicioNegocios {
       id: f.id,
       nombre: f.nombre,
       tipo: f.tipo,
+      giro: f.giro,
       cobro: this.modoCobro(f),
       destino: {
         modo: f.destino_modo,
@@ -259,27 +267,28 @@ export class ServicioNegocios {
     this.db.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO negocios (id, nombre, tipo, destino_modo, destino_bank_account_id, destino_alias, destino_verificado_en,
+          `INSERT INTO negocios (id, nombre, tipo, giro, destino_modo, destino_bank_account_id, destino_alias, destino_verificado_en,
                                  activo, created_at, updated_at)
-           VALUES (?, ?, 'por_cantidad', ?, ?, ?, ?, 1, ?, ?)`,
+           VALUES (?, ?, 'por_cantidad', ?, ?, ?, ?, ?, 1, ?, ?)`,
         )
-        .run(nid, e.nombre.trim(), destino.modo, destino.bankAccountId, destino.alias, destino.verificado, t, t);
+        .run(nid, e.nombre.trim(), e.giro ?? 'general', destino.modo, destino.bankAccountId, destino.alias, destino.verificado, t, t);
       if (e.productos) this.guardarProductos(nid, e.productos);
     })();
     return this.obtener({ rol: 'admin', nombre: 'Administrador' }, nid);
   }
 
-  async actualizar(nid: string, e: { nombre?: string; activo?: boolean; destino?: DestinoEntrada }): Promise<Negocio> {
+  async actualizar(nid: string, e: { nombre?: string; giro?: Giro; activo?: boolean; destino?: DestinoEntrada }): Promise<Negocio> {
     const f = this.filaNegocio(nid);
     if (!f) throw new ErrorMostrador(404, 'NEGOCIO_NO_ENCONTRADO', 'No existe ese negocio.');
     const destino = e.destino ? await this.resolverDestino(e.destino) : undefined;
     this.db
       .prepare(
-        `UPDATE negocios SET nombre = ?, activo = ?, destino_modo = ?, destino_bank_account_id = ?, destino_alias = ?,
+        `UPDATE negocios SET nombre = ?, giro = ?, activo = ?, destino_modo = ?, destino_bank_account_id = ?, destino_alias = ?,
                              destino_verificado_en = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         e.nombre?.trim() || f.nombre,
+        e.giro ?? f.giro,
         e.activo === undefined ? f.activo : e.activo ? 1 : 0,
         destino?.modo ?? f.destino_modo,
         destino ? destino.bankAccountId : f.destino_bank_account_id,

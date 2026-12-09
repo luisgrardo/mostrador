@@ -61,6 +61,18 @@ function migrar(db: Db): void {
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version < 2) migrarV2(db);
   if (version < 3) migrarV3(db);
+  if (version < 4) migrarV4(db);
+}
+
+/** v4: giro del negocio (solo cambia el vocabulario de la app). */
+function migrarV4(db: Db): void {
+  db.transaction(() => {
+    db.exec(
+      "ALTER TABLE negocios ADD COLUMN giro TEXT NOT NULL DEFAULT 'general' " +
+        "CHECK (giro IN ('general', 'reposteria', 'restaurante', 'taquilla', 'tienda'))",
+    );
+    db.pragma('user_version = 4');
+  })();
 }
 
 /**

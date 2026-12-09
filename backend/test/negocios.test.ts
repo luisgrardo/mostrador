@@ -211,3 +211,21 @@ describe('operadores: quién puede cobrar', () => {
     expect((await t.pedir('GET', '/negocios', undefined, h)).status).toBe(401);
   });
 });
+
+describe('giro del negocio', () => {
+  it('por omisión es general; se elige al crear y al editar; valores fuera de la lista se rechazan', async () => {
+    const t = entorno();
+    const general = await t.pedir('POST', '/negocios', { nombre: 'Sin giro' });
+    expect(general.body.giro).toBe('general');
+    const r = await t.pedir('POST', '/negocios', { nombre: 'Dulce Temporada', giro: 'reposteria', destino: { modo: 'principal' } });
+    expect(r.status).toBe(201);
+    expect(r.body.giro).toBe('reposteria');
+    const editado = await t.pedir('PUT', `/negocios/${r.body.id}`, { giro: 'tienda' });
+    expect(editado.body.giro).toBe('tienda');
+    expect((await t.pedir('PUT', `/negocios/${r.body.id}`, { giro: 'casino' })).status).toBe(400);
+    // El operador también lo ve (la app usa el giro para sus palabras).
+    const op = (await t.pedir('POST', '/operadores', { nombre: 'Caja', negocios: [r.body.id] })).body;
+    const lista = await t.pedir('GET', '/negocios', undefined, { authorization: `Bearer ${op.token}` });
+    expect(lista.body.negocios[0].giro).toBe('tienda');
+  });
+});
