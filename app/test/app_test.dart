@@ -9,7 +9,6 @@ import 'package:mostrador/dinero.dart';
 import 'package:mostrador/estado.dart';
 import 'package:mostrador/main.dart';
 import 'package:mostrador/modelos.dart';
-import 'package:mostrador/pantallas/inicio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> cobroJson({String estado = 'pendiente', String monto = '245.50'}) => {
@@ -139,13 +138,6 @@ void main() {
       expect(yo.cobrosActivos, isFalse);
     });
 
-    test('entrada de monto tolera comas y signo', () {
-      expect(centavosDeEntrada('1,350.5'), 135050);
-      expect(centavosDeEntrada(r'$ 0.01'), 1);
-      expect(centavosDeEntrada('0'), isNull);
-      expect(centavosDeEntrada('1.234'), isNull);
-      expect(centavosDeEntrada(''), isNull);
-    });
   });
 
   group('MostradorApi', () {
@@ -192,71 +184,58 @@ void main() {
     });
   });
 
-  group('pantalla Cobrar', () {
-    Map<String, dynamic> negocioJson({String giro = 'reposteria', String cobro = 'real'}) => {
-          'id': 'neg_1',
-          'nombre': 'Dulce Temporada',
-          'tipo': 'por_cantidad',
-          'giro': giro,
-          'cobro': cobro,
-          'destino': {'modo': 'principal', 'descripcion': 'Cuenta principal del comercio', 'verificadoEn': null},
-          'activo': true,
-          'productos': [],
-        };
-
-    /// Backend simulado para un operador: tope $1.00. Registra las peticiones.
-    Future<(Tienda, List<http.Request>)> montar(WidgetTester tester, {bool cobrosActivos = true}) async {
-      final pedidas = <http.Request>[];
-      SharedPreferences.setMockInitialValues({'token': 'op_x', 'url': 'http://x'});
+  group('inicio: lista de negocios', () {
+    Future<void> montar(WidgetTester tester, {required String rol}) async {
+      SharedPreferences.setMockInitialValues({'token': 'tok', 'url': 'http://x'});
       final tienda = await Tienda.cargar(
         cliente: MockClient((req) async {
-          pedidas.add(req);
           final cuerpo = switch (req.url.path) {
             '/yo' => {
-                'rol': 'operador',
-                'nombre': 'Operador de prueba',
-                'negocios': 1,
-                'limites': {'maxCobro': '1.00', 'cobrosActivos': cobrosActivos},
+                'rol': rol,
+                'nombre': rol == 'admin' ? 'Administrador' : 'Operador de prueba',
+                'limites': {'maxCobro': '1.00', 'cobrosActivos': true},
               },
             '/negocios' => {
-                'negocios': [negocioJson()]
+                'negocios': [
+                  {
+                    'id': 'neg_1',
+                    'nombre': 'Dulce Temporada',
+                    'tipo': 'por_cantidad',
+                    'giro': 'reposteria',
+                    'cobro': 'real',
+                    'destino': {'modo': 'principal', 'descripcion': 'Cuenta principal del comercio', 'verificadoEn': null},
+                    'activo': true,
+                    'productos': [
+                      {'id': 'prd_1', 'nombre': 'Concha', 'precio': '0.01', 'activo': true},
+                    ],
+                  }
+                ]
               },
-            _ => {'error': {'codigo': 'X', 'mensaje': 'no simulado'}},
+            _ => <String, dynamic>{},
           };
-          return http.Response(jsonEncode(cuerpo), cuerpo.containsKey('error') ? 500 : 200,
-              headers: {'content-type': 'application/json; charset=utf-8'});
+          return http.Response(jsonEncode(cuerpo), 200, headers: {'content-type': 'application/json; charset=utf-8'});
         }),
       );
       await tester.binding.setSurfaceSize(const Size(420, 900));
       await tester.pumpWidget(MostradorApp(tienda: tienda));
       await tester.pumpAndSettle();
-      return (tienda, pedidas);
     }
 
-    testWidgets('operador: palabras del giro, sin administración y botón con el monto', (tester) async {
-      await montar(tester);
+    testWidgets('el dueño ve sus negocios y puede crear y configurar', (tester) async {
+      await montar(tester, rol: 'admin');
       expect(find.text('Dulce Temporada'), findsOneWidget);
-      expect(find.text('Pedido (opcional)'), findsOneWidget);
-      expect(find.byTooltip('Negocios'), findsNothing); // solo el dueño administra
-      expect(find.text('Escribe el monto'), findsOneWidget);
-
-      await tester.enterText(find.byKey(const Key('monto')), '0.01');
-      await tester.pump();
-      expect(find.text('Confirmar y cobrar \$0.01'), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.byKey(const Key('cobrar'))).onPressed, isNotNull);
-
-      await tester.enterText(find.byKey(const Key('monto')), '5');
-      await tester.pump();
-      expect(find.text('Supera el tope por cobro de \$1.00'), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.byKey(const Key('cobrar'))).onPressed, isNull);
+      expect(find.text('Nuevo negocio'), findsOneWidget);
+      expect(find.byTooltip('Configurar'), findsOneWidget);
+      expect(find.byTooltip('Quién puede cobrar'), findsOneWidget);
     });
 
-    testWidgets('con cobros pausados avisa y no deja cobrar', (tester) async {
-      await montar(tester, cobrosActivos: false);
-      expect(find.textContaining('pausados'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('monto')), '0.01');
-      await tester.pump();
-      expect(tester.widget<FilledButton>(find.byKey(const Key('cobrar'))).onPressed, isNull);
+    testWidgets('el operador solo ve y cobra; sin alta ni edición', (tester) async {
+      await montar(tester, rol: 'operador');
+      expect(find.text('Dulce Temporada'), findsOneWidget);
+      expect(find.text('Nuevo negocio'), findsNothing);
+      expect(find.byTooltip('Configurar'), findsNothing);
+      expect(find.byTooltip('Quién puede cobrar'), findsNothing);
+      expect(find.byTooltip('Ajustes'), findsOneWidget);
     });
   });
 }

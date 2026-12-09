@@ -4,7 +4,7 @@ import '../api.dart';
 import '../estado.dart';
 import '../main.dart';
 import '../tema.dart';
-import 'inicio.dart';
+import 'negocios.dart';
 
 /// Conexión con el backend: URL y token (del dueño o de un operador). Nada de pey vive en el teléfono.
 class PantallaAjustes extends StatefulWidget {
@@ -58,7 +58,7 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
     await TiendaScope.leer(context).guardarAjustes(url: _url.text, token: _token.text);
     if (!mounted) return;
     if (widget.primeraVez) {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PantallaInicio()));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PantallaNegocios()));
     } else {
       Navigator.pop(context);
     }
