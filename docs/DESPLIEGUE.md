@@ -99,21 +99,21 @@ El MCP corre como **segunda app de Fly** (`mostrador-mcp`, sin volumen), con `mc
    fly apps create mostrador-mcp --org personal
    ```
 
-2. Crea el negocio **Prueba** (un *Boleto de prueba* de $1.00) y el operador **Jurado**, que solo
+2. Crea el negocio **Prueba** (un *Boleto de prueba* de $1.00) y el operador **Mostrador**, que solo
    tiene acceso a ese negocio. El script usa el token de dueño del backend desde tu terminal y guarda
    los tokens nuevos en `.secrets/` (ignorada por git). Solo muestra sus últimos 4 caracteres:
 
    ```powershell
    $env:MOSTRADOR_TOKEN = Read-Host "Token de dueño del backend"
    npm install
-   npm run preparar:jurado
+   npm run preparar:operador
    Remove-Item Env:MOSTRADOR_TOKEN
    ```
 
 3. Carga los secretos desde `.secrets/` y despliega con una sola máquina:
 
    ```powershell
-   $op   = (Get-Content ..\.secrets\jurado-op.txt -Raw).Trim()
+   $op   = (Get-Content ..\.secrets\operador-op.txt -Raw).Trim()
    $http = (Get-Content ..\.secrets\mcp-http-token.txt -Raw).Trim()
    fly secrets set --app mostrador-mcp --stage MOSTRADOR_URL="https://mostrador.fly.dev" MOSTRADOR_TOKEN="$op" MCP_HTTP_TOKEN="$http"
    Remove-Variable op, http

@@ -1,14 +1,14 @@
 /**
- * Prepara en el backend (producción) lo que usa el jurado por MCP:
+ * Prepara en el backend (producción) lo que usa el jurado del hackatón por MCP:
  *   - negocio "Prueba" con un solo producto "Boleto de prueba" a $1.00, cobrando a la cuenta principal;
- *   - operador "Jurado" con acceso SOLO a ese negocio.
+ *   - operador "Mostrador" con acceso SOLO a ese negocio.
  *
  * Usa el token de DUEÑO del backend, que debe estar en $env:MOSTRADOR_TOKEN (nunca en el repo).
- * Guarda el token op_ del operador en .secrets/jurado-op.txt y genera, si no existe,
+ * Guarda el token op_ del operador en .secrets/operador-op.txt y genera, si no existe,
  * .secrets/mcp-http-token.txt (token propio de los clientes MCP). Solo imprime los últimos 4 caracteres.
  *
  *   MOSTRADOR_URL=https://mostrador.fly.dev (por omisión)
- *   npx tsx scripts/preparar-jurado.ts
+ *   npx tsx scripts/preparar-operador.ts
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,8 +24,9 @@ const dirSecretos = process.env.SECRETS_DIR
   ? process.env.SECRETS_DIR.replace(/[\\/]?$/, '/')
   : fileURLToPath(new URL('../../.secrets/', import.meta.url));
 mkdirSync(dirSecretos, { recursive: true });
-const archivoOp = `${dirSecretos}jurado-op.txt`;
+const archivoOp = `${dirSecretos}operador-op.txt`;
 const archivoHttp = `${dirSecretos}mcp-http-token.txt`;
+const NOMBRE_OPERADOR = 'Mostrador';
 const cola = (t: string) => `…${t.slice(-4)}`;
 
 async function api<T = any>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
@@ -66,23 +67,23 @@ if (!prueba) {
 }
 console.log(`  productos activos: ${prueba.productos.filter((p: any) => p.activo).map((p: any) => `${p.nombre} $${p.precio}`).join(', ')}`);
 
-// 2. Operador "Jurado" solo con "Prueba". Si ya hay uno pero no tenemos su token, se reemplaza.
+// 2. Operador "Mostrador" solo con "Prueba". Si ya hay uno pero no tenemos su token, se reemplaza.
 const { operadores } = await api<{ operadores: any[] }>('GET', '/operadores');
-const jurados = operadores.filter((o) => o.nombre === 'Jurado' && o.activo);
+const previos = operadores.filter((o) => o.nombre === NOMBRE_OPERADOR && o.activo);
 const reutilizable =
-  jurados.length === 1 &&
+  previos.length === 1 &&
   existsSync(archivoOp) &&
-  JSON.stringify(jurados[0].negocios) === JSON.stringify([prueba.id]);
+  JSON.stringify(previos[0].negocios) === JSON.stringify([prueba.id]);
 if (reutilizable) {
-  console.log(`✔ operador existente: Jurado (${jurados[0].id}), token ${cola(readFileSync(archivoOp, 'utf8').trim())}`);
+  console.log(`✔ operador existente: ${NOMBRE_OPERADOR} (${previos[0].id}), token ${cola(readFileSync(archivoOp, 'utf8').trim())}`);
 } else {
-  for (const o of jurados) {
+  for (const o of previos) {
     await api('DELETE', `/operadores/${o.id}`);
     console.log(`  operador anterior desactivado: ${o.id}`);
   }
-  const { operador, token } = await api('POST', '/operadores', { nombre: 'Jurado', negocios: [prueba.id] });
+  const { operador, token } = await api('POST', '/operadores', { nombre: NOMBRE_OPERADOR, negocios: [prueba.id] });
   writeFileSync(archivoOp, token + '\n', { mode: 0o600 });
-  console.log(`✔ operador creado: Jurado (${operador.id}) → negocios [${operador.negocios.join(', ')}], token ${cola(token)}`);
+  console.log(`✔ operador creado: ${NOMBRE_OPERADOR} (${operador.id}) → negocios [${operador.negocios.join(', ')}], token ${cola(token)}`);
 }
 
 // 3. Token propio de los clientes MCP (distinto de cualquier otro).
