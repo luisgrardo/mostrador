@@ -47,7 +47,11 @@ export interface Cotizacion {
   id: string;
   negocioId: string;
   negocio: string;
-  lineas: { productoId: string; nombre: string; cantidad: number; precioUnitario: string; subtotal: string }[];
+  /** catalogo: artículos del catálogo; monto: monto libre dictado por el operador. */
+  tipo?: 'catalogo' | 'monto';
+  referencia?: string | null;
+  detalle?: string | null;
+  lineas: { productoId: string | null; nombre: string; cantidad: number; precioUnitario: string; subtotal: string }[];
   total: string;
   moneda: 'MXN';
   concepto: string;
@@ -68,7 +72,11 @@ export class ErrorBackend extends Error {
 
 export interface ClienteBackend {
   listarNegocios(): Promise<Negocio[]>;
-  cotizar(d: { negocioId: string; articulos: { productoId: string; cantidad: number }[] }): Promise<Cotizacion>;
+  cotizar(
+    d:
+      | { negocioId: string; articulos: { productoId: string; cantidad: number }[] }
+      | { negocioId: string; monto: string; referencia?: string; detalle?: string },
+  ): Promise<Cotizacion>;
   /** Idempotente: si la cotización ya tiene cobro, el backend lo devuelve con repetido = true. */
   confirmar(cotizacionId: string): Promise<{ cobro: Cobro; repetido: boolean }>;
   consultarCobro(id: string): Promise<Cobro>;

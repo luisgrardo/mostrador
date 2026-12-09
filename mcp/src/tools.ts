@@ -57,7 +57,10 @@ const MODO: Record<string, string> = {
 };
 
 function textoCotizacion(c: Cotizacion): string {
-  const lineas = c.lineas.map((l) => `- ${l.cantidad} × ${l.nombre} a $${l.precioUnitario} = $${l.subtotal}`).join('\n');
+  const lineas =
+    c.tipo === 'monto'
+      ? `- Monto dictado por el operador: $${c.total}${c.referencia ? ` · ${c.referencia}` : ''}${c.detalle ? ` · ${c.detalle}` : ''}`
+      : c.lineas.map((l) => `- ${l.cantidad} × ${l.nombre} a $${l.precioUnitario} = $${l.subtotal}`).join('\n');
   const siguiente =
     c.cobro === 'solo_cotizacion'
       ? 'Informa al operador que es solo una cotización: no se puede cobrar en este negocio.'
@@ -67,16 +70,21 @@ function textoCotizacion(c: Cotizacion): string {
 
 export function crearServidorMcp(backend: ClienteBackend): McpServer {
   const server = new McpServer(
-    { name: 'mostrador', version: '0.2.0' },
+    { name: 'mostrador', version: '0.3.0' },
     {
       instructions:
         'Mostrador cobra con CoDi (pagos SPEI desde la app del banco) a través del API de pey, para los negocios que ' +
         'el dueño configuró (catálogo, precios y cuenta de cobro). ' +
-        'Flujo: listar_negocios -> cotizar (el servidor calcula el total con su catálogo) -> mostrar el desglose al operador ' +
-        'y pedir confirmación -> confirmar_cobro (genera el QR) -> consultar_cobro hasta "pagado". ' +
-        'Nunca inventes precios ni montos: solo existen los del catálogo. Nunca llames a confirmar_cobro sin que el operador ' +
-        'haya confirmado ese total en la conversación. Nunca digas que un cobro se pagó sin confirmarlo con consultar_cobro. ' +
-        'Si un cobro queda "incierto", no generes otro: explícale al operador y deja que decida.',
+        'Flujo: listar_negocios -> cotizar -> mostrar el total al operador y pedir confirmación -> confirmar_cobro (genera ' +
+        'el QR) -> consultar_cobro hasta "pagado". cotizar acepta dos formas: artículos del catálogo (el servidor calcula ' +
+        'el total) o un monto libre que el operador te dicte (por ejemplo "cobra 350 del pedido 12"). ' +
+        'Nunca inventes precios ni montos: usa solo los del catálogo o el monto exacto que dijo el operador. Si pide un ' +
+        'cobro sin decir el monto y no corresponde a productos del catálogo, pregúntale cuánto es; no lo calcules ni lo supongas. ' +
+        'Tú no eliges la cuenta destino: la decide el servidor según el negocio. ' +
+        'Nunca llames a confirmar_cobro sin que el operador haya confirmado ese total en la conversación. Nunca digas que un ' +
+        'cobro se pagó sin confirmarlo con consultar_cobro. Si un cobro queda "incierto", no generes otro: explícale al ' +
+        'operador y deja que decida. Si el servidor rechaza un monto por el tope o porque los cobros están pausados, díselo ' +
+        'tal cual al operador; no lo dividas en varios cobros para esquivar el tope.',
     },
   );
 
@@ -124,9 +132,12 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
     {
       title: 'Cotizar',
       description:
-        'Calcula cuánto cobrar por productos y cantidades de un negocio, con los precios actuales de su catálogo. ' +
-        'No cobra ni genera QR. Ejemplo: "cobra dos boletos" -> cotizar con el productoId del boleto y cantidad 2. ' +
-        'Devuelve un cotizacionId, el desglose y el total que debes mostrarle al operador antes de confirmar.',
+        'Calcula cuánto cobrar en un negocio, sin cobrar ni generar QR. Usa UNA de dos formas: ' +
+        '(1) articulos: productos y cantidades del catálogo; el servidor pone los precios. Ejemplo: "cobra dos boletos". ' +
+        '(2) monto: el monto exacto que dictó el operador, con referencia y detalle opcionales. Ejemplo: "cobra 350 del ' +
+        'pedido 12, pastel de chocolate" -> monto "350.00", referencia "Pedido 12", detalle "Pastel de chocolate". ' +
+        'Si el operador no dijo el monto, pregúntaselo antes de llamar a esta herramienta. ' +
+        'Devuelve un cotizacionId y el total que debes mostrarle al operador antes de confirmar.',
       inputSchema: {
         negocioId: z.string().trim().min(1).describe('Id del negocio, tomado de listar_negocios (p. ej. "neg_...").'),
         articulos: z
@@ -138,13 +149,34 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
           )
           .min(1)
           .max(50)
-          .describe('Productos y cantidades a cobrar.'),
+          .optional()
+          .describe('Forma 1: productos y cantidades del catálogo. No lo mandes junto con monto.'),
+        monto: z
+          .string()
+          .trim()
+          .regex(/^\d+(\.\d{1,2})?$/, 'monto como texto con máximo 2 decimales, por ejemplo "350.00"')
+          .optional()
+          .describe('Forma 2: monto exacto en MXN que dictó el operador, como texto ("350.00"). Nunca lo inventes.'),
+        referencia: z.string().trim().max(60).optional().describe('Solo con monto: referencia corta, p. ej. "Pedido 12".'),
+        detalle: z.string().trim().max(140).optional().describe('Solo con monto: qué se cobra, p. ej. "Pastel de chocolate".'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ negocioId, articulos }) => {
+    async ({ negocioId, articulos, monto, referencia, detalle }) => {
       try {
-        const c = await backend.cotizar({ negocioId, articulos });
+        if (articulos && monto) {
+          return fallo(new ErrorBackend(400, 'SOLICITUD_INVALIDA', 'Manda articulos o monto, no ambos.'));
+        }
+        if (!articulos && !monto) {
+          return fallo(
+            new ErrorBackend(
+              400,
+              'FALTA_MONTO',
+              'Falta el monto o los artículos. Pregúntale al operador cuánto quiere cobrar (o qué productos); no lo supongas.',
+            ),
+          );
+        }
+        const c = await backend.cotizar(articulos ? { negocioId, articulos } : { negocioId, monto: monto!, referencia, detalle });
         return ok(textoCotizacion(c), c);
       } catch (e) {
         return fallo(e);

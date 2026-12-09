@@ -67,6 +67,17 @@ function backendFalso(opc: { confirmar?: ClienteBackend['confirmar']; cobroModo?
     },
     async cotizar(d) {
       llamadas.push({ op: 'cotizar', args: d });
+      if ('monto' in d) {
+        if (d.monto === '9999.00') throw new ErrorBackend(422, 'MONTO_SOBRE_TOPE', 'El monto ($9999.00) supera el tope por cobro de $1.00.');
+        return cotizacion({
+          tipo: 'monto',
+          referencia: d.referencia ?? null,
+          detalle: d.detalle ?? null,
+          total: d.monto,
+          lineas: [{ productoId: null, nombre: d.detalle ?? 'Cobro', cantidad: 1, precioUnitario: d.monto, subtotal: d.monto }],
+          cobro: opc.cobroModo ?? 'simulado',
+        });
+      }
       if (d.articulos.some((a) => a.productoId === 'prd_x')) {
         throw new ErrorBackend(404, 'PRODUCTO_NO_ENCONTRADO', 'El producto prd_x no está en el catálogo. Disponibles: Boleto general (prd_boleto).');
       }
@@ -115,13 +126,20 @@ const texto = (r: any) => r.content.find((c: any) => c.type === 'text')?.text as
 const HERRAMIENTAS = ['cancelar_cobro', 'confirmar_cobro', 'consultar_cobro', 'cotizar', 'listar_cobros', 'listar_negocios'];
 
 describe('herramientas MCP', () => {
-  it('expone el flujo cotizar/confirmar y ya no acepta montos libres', async () => {
+  it('expone el flujo cotizar/confirmar; solo cotizar recibe un monto (el que dicta el operador)', async () => {
     const c = await conectar(backendFalso().b);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(HERRAMIENTAS);
     for (const t of tools) expect(t.description!.length).toBeGreaterThan(60);
-    // Ninguna herramienta recibe un monto: el importe lo calcula el backend.
-    for (const t of tools) expect(Object.keys((t.inputSchema as any).properties ?? {})).not.toContain('monto');
+    // Solo cotizar recibe monto; confirmar_cobro y el resto no pueden fijar importes.
+    for (const t of tools) {
+      const props = Object.keys((t.inputSchema as any).properties ?? {});
+      if (t.name === 'cotizar') expect(props).toEqual(expect.arrayContaining(['monto', 'referencia', 'detalle', 'articulos']));
+      else expect(props).not.toContain('monto');
+    }
+    const ins = c.getInstructions() ?? '';
+    expect(ins).toMatch(/Nunca inventes precios ni montos/);
+    expect(ins).toMatch(/pregúntale cuánto es/);
   });
 
   it('listar_negocios muestra catálogo con ids y modo de cobro', async () => {
@@ -168,6 +186,41 @@ describe('herramientas MCP', () => {
     const r: any = await c.callTool({ name: 'cotizar', arguments: { negocioId: 'neg_1', articulos: [{ productoId: 'prd_x', cantidad: 1 }] } });
     expect(r.isError).toBe(true);
     expect(texto(r)).toContain('Boleto general (prd_boleto)');
+  });
+
+  it('cotizar con monto libre pasa monto, referencia y detalle, y pide confirmación', async () => {
+    const { b, llamadas } = backendFalso();
+    const c = await conectar(b);
+    const r: any = await c.callTool({
+      name: 'cotizar',
+      arguments: { negocioId: 'neg_1', monto: '0.01', referencia: 'Pedido 12', detalle: 'Pastel de chocolate' },
+    });
+    expect(r.isError).toBeFalsy();
+    expect(llamadas.at(-1)).toEqual({
+      op: 'cotizar',
+      args: { negocioId: 'neg_1', monto: '0.01', referencia: 'Pedido 12', detalle: 'Pastel de chocolate' },
+    });
+    expect(texto(r)).toContain('Monto dictado por el operador: $0.01 · Pedido 12 · Pastel de chocolate');
+    expect(texto(r)).toContain('pídele confirmación explícita');
+    expect(r.structuredContent.tipo).toBe('monto');
+  });
+
+  it('cotizar sin monto ni artículos pide preguntar el monto; con ambos, error; tope del servidor tal cual', async () => {
+    const { b, llamadas } = backendFalso();
+    const c = await conectar(b);
+    const sin: any = await c.callTool({ name: 'cotizar', arguments: { negocioId: 'neg_1' } });
+    expect(sin.isError).toBe(true);
+    expect(texto(sin)).toMatch(/FALTA_MONTO.*Pregúntale al operador cuánto/);
+    const ambos: any = await c.callTool({
+      name: 'cotizar',
+      arguments: { negocioId: 'neg_1', monto: '1.00', articulos: [{ productoId: 'prd_boleto', cantidad: 1 }] },
+    });
+    expect(ambos.isError).toBe(true);
+    expect(llamadas.filter((l) => l.op === 'cotizar')).toHaveLength(0);
+    const tope: any = await c.callTool({ name: 'cotizar', arguments: { negocioId: 'neg_1', monto: '9999.00' } });
+    expect(texto(tope)).toContain('MONTO_SOBRE_TOPE');
+    const malo: any = await c.callTool({ name: 'cotizar', arguments: { negocioId: 'neg_1', monto: 'trescientos' } });
+    expect(malo.isError).toBe(true);
   });
 
   it('confirmar_cobro devuelve el cobro y el QR como imagen', async () => {
