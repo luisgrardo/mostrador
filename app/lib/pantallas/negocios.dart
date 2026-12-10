@@ -7,6 +7,7 @@ import '../main.dart';
 import '../modelos.dart';
 import '../tema.dart';
 import 'ajustes.dart';
+import 'catalogo.dart';
 import 'historial.dart';
 import 'venta.dart';
 
@@ -33,10 +34,10 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
     _negocios = _cargar();
   });
 
-  Future<void> _editar([Negocio? n]) async {
+  Future<void> _editar(int maxCobro, [Negocio? n]) async {
     final cambio = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => PantallaEditarNegocio(negocio: n)),
+      MaterialPageRoute(builder: (_) => PantallaEditarNegocio(negocio: n, maxCobro: maxCobro)),
     );
     if (cambio == true) _recargar();
   }
@@ -48,6 +49,7 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
       builder: (context, snap) {
         // Solo el dueño administra; con token de operador se ocultan alta, edición y operadores.
         final esAdmin = snap.data?.yo.esAdmin ?? false;
+        final maxCobro = snap.data?.yo.maxCobro ?? 100000000;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Negocios'),
@@ -77,7 +79,7 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
           floatingActionButton:
               esAdmin
                   ? FloatingActionButton.extended(
-                    onPressed: () => _editar(),
+                    onPressed: () => _editar(maxCobro),
                     icon: const Icon(Icons.add_business_rounded),
                     label: const Text('Nuevo negocio'),
                   )
@@ -117,7 +119,7 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
                                   MaterialPageRoute(builder: (_) => PantallaVenta(negocio: n)),
                                 ).then((_) => _recargar())
                                 : null,
-                        onEditar: esAdmin ? () => _editar(n) : null,
+                        onEditar: esAdmin ? () => _editar(maxCobro, n) : null,
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -217,22 +219,18 @@ class ChipModo extends StatelessWidget {
 // Alta y edición
 // ---------------------------------------------------------------------------------------------
 
-class _FilaProducto {
-  final String? id;
-  final TextEditingController nombre;
-  final TextEditingController precio;
-  _FilaProducto({this.id, String nombre = '', String precio = ''})
-    : nombre = TextEditingController(text: nombre),
-      precio = TextEditingController(text: precio);
-  void dispose() {
-    nombre.dispose();
-    precio.dispose();
-  }
-}
-
 class PantallaEditarNegocio extends StatefulWidget {
   final Negocio? negocio;
-  const PantallaEditarNegocio({super.key, this.negocio});
+  /// Tope por cobro del servidor (centavos): el editor avisa antes de guardar un precio mayor.
+  final int maxCobro;
+  /// Inyectable en pruebas; en la app abre la galería.
+  final Future<FotoMenu?> Function() elegirFoto;
+  const PantallaEditarNegocio({
+    super.key,
+    this.negocio,
+    this.maxCobro = 100000000,
+    this.elegirFoto = elegirFotoDeGaleria,
+  });
 
   @override
   State<PantallaEditarNegocio> createState() => _PantallaEditarNegocioState();
@@ -244,13 +242,7 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
   late String _destino = widget.negocio?.destinoModo ?? 'ninguno';
   late bool _activo = widget.negocio?.activo ?? true;
   late Giro _giro = widget.negocio?.giro ?? Giro.general;
-  late final List<_FilaProducto> _productos =
-      widget.negocio == null
-          ? [_FilaProducto()]
-          : widget.negocio!.productosActivos
-              .map((p) => _FilaProducto(id: p.id, nombre: p.nombre, precio: textoDe(p.precio)))
-              .toList();
-  final List<_FilaProducto> _quitados = [];
+  late final _catalogo = ControladorCatalogo(widget.negocio?.productosActivos ?? const []);
   bool _guardando = false;
 
   bool get _nuevo => widget.negocio == null;
@@ -259,40 +251,17 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
   void dispose() {
     _nombre.dispose();
     _cuenta.dispose();
-    for (final p in [..._productos, ..._quitados]) {
-      p.dispose();
-    }
+    _catalogo.dispose();
     super.dispose();
-  }
-
-  List<ProductoNegocio>? _leerProductos() {
-    final lista = <ProductoNegocio>[];
-    for (final f in _productos) {
-      final nombre = f.nombre.text.trim();
-      final precioTxt = f.precio.text.trim().replaceAll(',', '').replaceAll(r'$', '');
-      if (nombre.isEmpty && precioTxt.isEmpty) continue;
-      int precio;
-      try {
-        precio = centavosDe(precioTxt);
-      } on FormatException {
-        _aviso('Precio inválido en "${nombre.isEmpty ? 'producto' : nombre}". Usa por ejemplo 80 o 80.50.');
-        return null;
-      }
-      if (nombre.isEmpty || precio <= 0) {
-        _aviso('Cada producto necesita nombre y un precio mayor a 0.');
-        return null;
-      }
-      lista.add(ProductoNegocio(id: f.id, nombre: nombre, precio: precio));
-    }
-    return lista;
   }
 
   Future<void> _guardar() async {
     final nombre = _nombre.text.trim();
     if (nombre.isEmpty) return _aviso('Ponle nombre al negocio.');
     if (_destino == 'cuenta' && _cuenta.text.trim().isEmpty) return _aviso('Escribe el ID de la cuenta en pey.');
-    final productos = _leerProductos();
-    if (productos == null) return;
+    final leido = _catalogo.leer(widget.maxCobro);
+    if (leido.error != null) return _aviso(leido.error!);
+    final productos = leido.productos!;
     final api = TiendaScope.leer(context).api;
     setState(() => _guardando = true);
     try {
@@ -327,7 +296,10 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
   }
 
   void _aviso(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
   }
 
   @override
@@ -354,56 +326,13 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
             onChanged: (g) => setState(() => _giro = g ?? _giro),
           ),
           const SizedBox(height: 8),
-          const _Titulo('Catálogo (opcional)'),
-          const Text(
-            'El servidor calcula los cobros con estos precios. Un cambio aplica a cobros nuevos, no a QR ya generados.',
-            style: TextStyle(fontSize: 14, color: Colores.apagado),
-          ),
-          const SizedBox(height: 12),
-          for (final f in _productos) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: f.nombre,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Producto', hintText: 'Boleto general'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: TextField(
-                    controller: f.precio,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                    decoration: const InputDecoration(labelText: 'Precio', prefixText: r'$ '),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Quitar',
-                  icon: const Icon(Icons.remove_circle_outline_rounded),
-                  onPressed:
-                      _productos.length == 1
-                          ? null
-                          : () => setState(() {
-                            _productos.remove(f);
-                            _quitados.add(f); // se liberan al cerrar la pantalla
-                          }),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-          ],
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _productos.add(_FilaProducto())),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Agregar producto'),
-            ),
+          EditorCatalogo(
+            controlador: _catalogo,
+            maxCobro: widget.maxCobro,
+            elegirFoto: widget.elegirFoto,
+            onGiroSugerido: (g) {
+              if (_nuevo && _giro == Giro.general) setState(() => _giro = g);
+            },
           ),
           const SizedBox(height: 8),
           const _Titulo('Cuenta de cobro'),

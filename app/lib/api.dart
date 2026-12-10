@@ -36,12 +36,13 @@ class MostradorApi {
   Uri _uri(String ruta, [Map<String, String>? query]) =>
       base.replace(path: '${base.path}$ruta', queryParameters: query);
 
-  Future<Map<String, dynamic>> _llamar(String metodo, String ruta, {Object? cuerpo, Map<String, String>? query}) async {
+  Future<Map<String, dynamic>> _llamar(String metodo, String ruta,
+      {Object? cuerpo, Map<String, String>? query, Duration espera = const Duration(seconds: 20)}) async {
     final req = http.Request(metodo, _uri(ruta, query))..headers.addAll(_headers);
     if (cuerpo != null) req.body = jsonEncode(cuerpo);
     http.Response res;
     try {
-      res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 20)));
+      res = await http.Response.fromStream(await _http.send(req).timeout(espera));
     } on TimeoutException {
       throw const ApiException(0, 'SIN_RESPUESTA', 'El servidor de Mostrador no respondió. Revisa la conexión.');
     } catch (_) {
@@ -126,6 +127,12 @@ class MostradorApi {
   Future<Negocio> guardarProductos(String id, List<ProductoNegocio> productos) async =>
       Negocio.fromJson(await _llamar('PUT', '/negocios/${Uri.encodeComponent(id)}/productos',
           cuerpo: {'productos': productos.map((p) => p.toJson()).toList()}));
+
+  /// Lee la foto de un menú con la IA del backend (solo el dueño). Devuelve un borrador: no guarda nada.
+  Future<BorradorCatalogo> leerFotoMenu(Uint8List imagen, String tipo) async => BorradorCatalogo.deLectura(
+        await _llamar('POST', '/catalogo/leer-foto',
+            cuerpo: {'imagen': base64Encode(imagen), 'tipo': tipo}, espera: const Duration(seconds: 120)),
+      );
 
   /// El backend calcula el total con su catálogo. No genera QR.
   Future<Cotizacion> cotizar(String negocioId, Map<String, int> cantidades) async =>

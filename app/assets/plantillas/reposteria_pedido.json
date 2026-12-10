@@ -1,0 +1,28 @@
+{
+  "nombre": "Repostería por pedido",
+  "giro": "reposteria",
+  "nota": "Precios de ejemplo a $0.01: el tope por cobro del despliegue de prueba es $1.00. Edítalos con tus precios.",
+  "categorias": [
+    {
+      "nombre": "Pasteles",
+      "productos": [
+        { "nombre": "Pastel de chocolate (10 personas)", "precio": "0.05" },
+        { "nombre": "Pastel tres leches (10 personas)", "precio": "0.05" }
+      ]
+    },
+    {
+      "nombre": "Pays y postres",
+      "productos": [
+        { "nombre": "Pay de queso", "precio": "0.03" },
+        { "nombre": "Rosca de temporada", "precio": "0.04" }
+      ]
+    },
+    {
+      "nombre": "Por pieza",
+      "productos": [
+        { "nombre": "Galletas (docena)", "precio": "0.02" },
+        { "nombre": "Cupcake", "precio": "0.01" }
+      ]
+    }
+  ]
+}

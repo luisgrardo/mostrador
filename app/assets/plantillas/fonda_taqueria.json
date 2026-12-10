@@ -1,0 +1,29 @@
+{
+  "nombre": "Fonda / Taquería",
+  "giro": "restaurante",
+  "nota": "Precios de ejemplo a $0.01: el tope por cobro del despliegue de prueba es $1.00. Edítalos con tus precios.",
+  "categorias": [
+    {
+      "nombre": "Tacos",
+      "productos": [
+        { "nombre": "Taco de pastor", "precio": "0.01" },
+        { "nombre": "Taco de suadero", "precio": "0.01" },
+        { "nombre": "Gringa", "precio": "0.02" }
+      ]
+    },
+    {
+      "nombre": "Comida corrida",
+      "productos": [
+        { "nombre": "Comida del día", "precio": "0.03" },
+        { "nombre": "Quesadilla", "precio": "0.01" }
+      ]
+    },
+    {
+      "nombre": "Bebidas",
+      "productos": [
+        { "nombre": "Agua del día", "precio": "0.01" },
+        { "nombre": "Refresco", "precio": "0.01" }
+      ]
+    }
+  ]
+}

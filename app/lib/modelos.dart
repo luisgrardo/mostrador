@@ -140,16 +140,81 @@ class ProductoNegocio {
   final String nombre;
   final int precio; // centavos
   final bool activo;
-  const ProductoNegocio({this.id, required this.nombre, required this.precio, this.activo = true});
+  /// null: sin categoría (los catálogos anteriores a las categorías siguen funcionando igual).
+  final String? categoria;
+  const ProductoNegocio({this.id, required this.nombre, required this.precio, this.activo = true, this.categoria});
 
   factory ProductoNegocio.fromJson(Map<String, dynamic> j) => ProductoNegocio(
         id: j['id'] as String,
         nombre: j['nombre'] as String,
         precio: centavosDe(j['precio'] as String),
         activo: (j['activo'] as bool?) ?? true,
+        categoria: j['categoria'] as String?,
       );
 
-  Map<String, dynamic> toJson() => {if (id != null) 'id': id, 'nombre': nombre, 'precio': textoDe(precio), 'activo': activo};
+  Map<String, dynamic> toJson() => {
+        if (id != null) 'id': id,
+        'nombre': nombre,
+        'precio': textoDe(precio),
+        'activo': activo,
+        'categoria': categoria,
+      };
+}
+
+/// Producto propuesto por una plantilla o por la lectura de una foto. Aún no está guardado.
+class ProductoBorrador {
+  final String nombre;
+  /// Centavos; null si falta o es dudoso ("Revisar precio").
+  final int? precio;
+  final bool revisarPrecio;
+  final String? categoria;
+  const ProductoBorrador({required this.nombre, this.precio, this.revisarPrecio = false, this.categoria});
+}
+
+/// Borrador de catálogo: categorías en orden y sus productos. Nunca se guarda solo.
+class BorradorCatalogo {
+  final List<String> categorias;
+  final List<ProductoBorrador> productos;
+  final List<String> avisos;
+  const BorradorCatalogo({required this.categorias, required this.productos, this.avisos = const []});
+
+  /// Respuesta de POST /catalogo/leer-foto.
+  factory BorradorCatalogo.deLectura(Map<String, dynamic> j) {
+    final b = j['borrador'] as Map<String, dynamic>;
+    return BorradorCatalogo(
+      categorias: [for (final c in (b['categorias'] as List? ?? const [])) (c as Map<String, dynamic>)['nombre'] as String],
+      productos: [
+        for (final p in (b['productos'] as List? ?? const []))
+          () {
+            final m = p as Map<String, dynamic>;
+            final precio = m['precio'] as String?;
+            return ProductoBorrador(
+              nombre: m['nombre'] as String,
+              precio: precio == null ? null : centavosDe(precio),
+              revisarPrecio: (m['revisarPrecio'] as bool?) ?? precio == null,
+              categoria: m['categoria'] as String?,
+            );
+          }(),
+      ],
+      avisos: [for (final a in (b['avisos'] as List? ?? const [])) a as String],
+    );
+  }
+
+  /// Plantilla incluida en la app (assets/plantillas/*.json).
+  factory BorradorCatalogo.dePlantilla(Map<String, dynamic> j) {
+    final categorias = <String>[];
+    final productos = <ProductoBorrador>[];
+    for (final c in (j['categorias'] as List)) {
+      final m = c as Map<String, dynamic>;
+      final nombre = m['nombre'] as String;
+      categorias.add(nombre);
+      for (final p in (m['productos'] as List)) {
+        final pm = p as Map<String, dynamic>;
+        productos.add(ProductoBorrador(nombre: pm['nombre'] as String, precio: centavosDe(pm['precio'] as String), categoria: nombre));
+      }
+    }
+    return BorradorCatalogo(categorias: categorias, productos: productos);
+  }
 }
 
 /// destino: 'ninguno' (solo cotiza), 'principal' (cuenta del comercio) o 'cuenta' (otra cuenta de la misma API key).

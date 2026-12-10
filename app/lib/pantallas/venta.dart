@@ -94,44 +94,59 @@ class _PantallaVentaState extends State<PantallaVenta> {
         title: Text(n.nombre),
         actions: [Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: ChipModo(n.cobro)))],
       ),
-      body: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 260,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 0.95,
-        ),
-        itemCount: productos.length,
-        itemBuilder: (_, i) {
-          final p = productos[i];
-          final cant = _cantidades[p.id!] ?? 0;
-          return Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _cambiar(p.id!, 1),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(p.nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 4),
-                  Text(pesos(p.precio), style: const TextStyle(fontSize: 20, color: Colores.marca, fontWeight: FontWeight.w800)),
-                  const Spacer(),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    IconButton.filledTonal(
-                      tooltip: 'Quitar uno',
-                      onPressed: cant == 0 ? null : () => _cambiar(p.id!, -1),
-                      icon: const Icon(Icons.remove_rounded),
-                    ),
-                    Text('$cant', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
-                    IconButton.filled(tooltip: 'Agregar uno', onPressed: () => _cambiar(p.id!, 1), icon: const Icon(Icons.add_rounded)),
-                  ]),
-                ]),
+      body: CustomScrollView(slivers: [
+        // Con categorías: una sección por categoría (los productos sin categoría van al final).
+        for (final g in gruposPorCategoria(productos)) ...[
+          if (g.categoria != null || gruposPorCategoria(productos).length > 1)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              sliver: SliverToBoxAdapter(
+                child: Text(g.categoria ?? 'Otros',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colores.marcaOscuro)),
               ),
             ),
-          );
-        },
-      ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 260,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.95,
+              ),
+              itemCount: g.productos.length,
+              itemBuilder: (_, i) {
+                final p = g.productos[i];
+              final cant = _cantidades[p.id!] ?? 0;
+              return Card(
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _cambiar(p.id!, 1),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p.nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text(pesos(p.precio), style: const TextStyle(fontSize: 20, color: Colores.marca, fontWeight: FontWeight.w800)),
+                      const Spacer(),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        IconButton.filledTonal(
+                          tooltip: 'Quitar uno',
+                          onPressed: cant == 0 ? null : () => _cambiar(p.id!, -1),
+                          icon: const Icon(Icons.remove_rounded),
+                        ),
+                        Text('$cant', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+                        IconButton.filled(tooltip: 'Agregar uno', onPressed: () => _cambiar(p.id!, 1), icon: const Icon(Icons.add_rounded)),
+                      ]),
+                    ]),
+                  ),
+                ),
+              );
+              },
+            ),
+          ),
+        ],
+      ]),
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
@@ -216,4 +231,14 @@ class _HojaCotizacion extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Agrupa en el orden del catálogo; los productos sin categoría van al final.
+List<({String? categoria, List<ProductoNegocio> productos})> gruposPorCategoria(List<ProductoNegocio> productos) {
+  final orden = <String?>[];
+  for (final p in productos) {
+    if (p.categoria != null && !orden.contains(p.categoria)) orden.add(p.categoria);
+  }
+  if (productos.any((p) => p.categoria == null)) orden.add(null);
+  return [for (final c in orden) (categoria: c, productos: productos.where((p) => p.categoria == c).toList())];
 }
