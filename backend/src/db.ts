@@ -63,6 +63,15 @@ function migrar(db: Db): void {
   if (version < 3) migrarV3(db);
   if (version < 4) migrarV4(db);
   if (version < 5) migrarV5(db);
+  if (version < 6) migrarV6(db);
+}
+
+/** v6: categoría opcional del producto (los productos existentes quedan sin categoría). */
+function migrarV6(db: Db): void {
+  db.transaction(() => {
+    db.exec('ALTER TABLE productos ADD COLUMN categoria TEXT');
+    db.pragma('user_version = 6');
+  })();
 }
 
 /** v5: canal del cobro (QR en mostrador o liga de pago para compartir) y la URL de la liga. */

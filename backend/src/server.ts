@@ -2,6 +2,7 @@ import { construirApp } from './app.js';
 import { cargarConfig } from './config.js';
 import { abrirDb } from './db.js';
 import { PeyClient, PeyProvider } from './pey/client.js';
+import { LectorClaude, LectorPrueba } from './menu-ia.js';
 import { MockProvider, entregaHttp } from './pey/mock.js';
 
 const config = cargarConfig();
@@ -10,6 +11,11 @@ const db = abrirDb(config.DATABASE_PATH);
 const { app, cobros } = construirApp({
   config,
   db,
+  lectorMenu: config.ANTHROPIC_API_KEY
+    ? new LectorClaude(config.ANTHROPIC_API_KEY, config.MENU_IA_MODELO)
+    : config.PROVIDER === 'mock'
+      ? new LectorPrueba()
+      : null,
   logger: {
     level: config.LOG_LEVEL,
     // Defensa extra: estos headers jamás deben aparecer en logs.
@@ -63,4 +69,4 @@ process.on('SIGINT', () => void apagar('SIGINT'));
 process.on('SIGTERM', () => void apagar('SIGTERM'));
 
 await app.listen({ port: config.PORT, host: config.HOST });
-app.log.info({ proveedor: config.PROVIDER, webhook: `${config.PUBLIC_URL}/webhooks/pey` }, 'Mostrador listo');
+app.log.info({ proveedor: config.PROVIDER, menuIA: config.ANTHROPIC_API_KEY ? 'claude' : config.PROVIDER === 'mock' ? 'prueba' : 'no', webhook: `${config.PUBLIC_URL}/webhooks/pey` }, 'Mostrador listo');

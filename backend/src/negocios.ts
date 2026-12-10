@@ -29,6 +29,8 @@ export interface Producto {
   nombre: string;
   precio: string;
   activo: boolean;
+  /** null: sin categoría (catálogos anteriores a las categorías). */
+  categoria: string | null;
 }
 
 export interface Negocio {
@@ -107,6 +109,7 @@ export interface ProductoEntrada {
   nombre: string;
   precio: unknown;
   activo?: boolean;
+  categoria?: string | null;
 }
 
 interface FilaNegocio {
@@ -130,6 +133,7 @@ interface FilaProducto {
   precio_cents: number;
   activo: number;
   orden: number;
+  categoria: string | null;
 }
 
 interface FilaCotizacion {
@@ -197,7 +201,7 @@ export class ServicioNegocios {
       this.db.prepare('SELECT * FROM productos WHERE negocio_id = ? ORDER BY orden, created_at').all(f.id) as FilaProducto[]
     )
       .filter((x) => p.rol === 'admin' || x.activo)
-      .map((x) => ({ id: x.id, nombre: x.nombre, precio: aTexto(x.precio_cents), activo: !!x.activo }));
+      .map((x) => ({ id: x.id, nombre: x.nombre, precio: aTexto(x.precio_cents), activo: !!x.activo, categoria: x.categoria }));
     const descripcion =
       f.destino_modo === 'ninguno'
         ? 'Sin cuenta de cobro: solo cotiza'
@@ -327,19 +331,20 @@ export class ServicioNegocios {
       if (!nombre) throw new ErrorMostrador(400, 'SOLICITUD_INVALIDA', 'Cada producto necesita nombre.');
       const precio = aCentavos(p.precio);
       const activo = p.activo === false ? 0 : 1;
+      const categoria = p.categoria?.trim() || null;
       if (p.id && existentes.has(p.id)) {
         this.db
-          .prepare('UPDATE productos SET nombre = ?, precio_cents = ?, activo = ?, orden = ?, updated_at = ? WHERE id = ?')
-          .run(nombre, precio, activo, orden, t, p.id);
+          .prepare('UPDATE productos SET nombre = ?, precio_cents = ?, activo = ?, orden = ?, categoria = ?, updated_at = ? WHERE id = ?')
+          .run(nombre, precio, activo, orden, categoria, t, p.id);
         vistos.add(p.id);
       } else {
         const pid = id('prd');
         this.db
           .prepare(
-            `INSERT INTO productos (id, negocio_id, nombre, precio_cents, activo, orden, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO productos (id, negocio_id, nombre, precio_cents, activo, orden, categoria, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
-          .run(pid, nid, nombre, precio, activo, orden, t, t);
+          .run(pid, nid, nombre, precio, activo, orden, categoria, t, t);
         vistos.add(pid);
       }
     });

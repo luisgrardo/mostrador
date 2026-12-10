@@ -2,6 +2,7 @@ import { construirApp } from '../src/app.js';
 import { generarSecretoMock } from '../src/config.js';
 import { abrirDb } from '../src/db.js';
 import { MockProvider } from '../src/pey/mock.js';
+import type { LectorMenu } from '../src/menu-ia.js';
 import type { PaymentProvider } from '../src/pey/types.js';
 
 export const TOKEN = 'token-de-pruebas-0123456789abcdef';
@@ -14,7 +15,9 @@ export interface Entrega {
 
 /** App en memoria con reloj controlable. El mock entrega sus webhooks vía app.inject. */
 export function crearEntorno(
-  opts: { proveedor?: PaymentProvider; perderWebhooks?: boolean; config?: { MAX_COBRO?: string; COBROS_ACTIVOS?: '0' | '1' } } = {},
+  opts: { proveedor?: PaymentProvider; perderWebhooks?: boolean; config?: { MAX_COBRO?: string; COBROS_ACTIVOS?: '0' | '1' };
+    lectorMenu?: LectorMenu | null;
+  } = {},
 ) {
   const reloj = { t: Date.UTC(2026, 11, 4, 18, 0, 0) };
   const secreto = generarSecretoMock();
@@ -28,6 +31,7 @@ export function crearEntorno(
     config: { MOSTRADOR_TOKEN: TOKEN, PEY_WEBHOOK_SECRET: secreto, CHARGE_EXPIRATION_SECONDS: 600, ...opts.config },
     db,
     ahora: () => reloj.t,
+    lectorMenu: opts.lectorMenu,
     crearProveedor: () =>
       opts.proveedor ??
       new MockProvider(

@@ -5,6 +5,7 @@ import { CANALES, ESTADOS, ServicioCobros, type Cobro } from './charges.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
+import { LecturaFallida, TIPOS_IMAGEN, type LectorMenu } from './menu-ia.js';
 import { MontoInvalidoError, aCentavos, aTexto } from './money.js';
 import { GIROS, ServicioNegocios, type EntradaCotizar, type Principal } from './negocios.js';
 import { MockProvider } from './pey/mock.js';
@@ -31,6 +32,8 @@ export interface Dependencias {
   crearProveedor: (log: FastifyInstance['log']) => PaymentProvider;
   logger?: FastifyServerOptions['logger'];
   ahora?: () => number;
+  /** Lector de fotos de menú (IA). null/undefined: la importación por foto no está disponible. */
+  lectorMenu?: LectorMenu | null;
 }
 
 const esquemaCrear = z.object({
@@ -58,6 +61,7 @@ const esquemaProducto = z.object({
   nombre: z.string().trim().min(1, 'nombre de producto obligatorio').max(60),
   precio: z.union([z.string(), z.number()]),
   activo: z.boolean().optional(),
+  categoria: z.string().trim().max(40).nullish(),
 });
 
 const esquemaNegocio = z.object({
@@ -260,6 +264,28 @@ export function construirApp(d: Dependencias) {
     soloAdmin(req);
     const { productos } = z.object({ productos: z.array(esquemaProducto).max(100) }).parse(req.body ?? {});
     return negocios.reemplazarProductos(req.params.id, productos);
+  });
+
+  // Foto del menú → borrador de catálogo. Solo el dueño. No guarda nada: el dueño revisa en el editor.
+  const esquemaFoto = z.object({
+    imagen: z.string().min(100, 'imagen vacía').max(8_000_000, 'la foto es demasiado grande'),
+    tipo: z.enum(TIPOS_IMAGEN),
+  });
+  app.post('/catalogo/leer-foto', { bodyLimit: 8 * 1024 * 1024 }, async (req) => {
+    soloAdmin(req);
+    const { imagen, tipo } = esquemaFoto.parse(req.body ?? {});
+    if (!d.lectorMenu) {
+      throw new ErrorMostrador(503, 'IA_NO_DISPONIBLE', 'La lectura de fotos no está configurada en el servidor. Captura el catálogo a mano.');
+    }
+    const datos = imagen.replace(/^data:[^,]*,/, '').replace(/\s/g, '');
+    if (!/^[A-Za-z0-9+/]+=*$/.test(datos)) throw new ErrorMostrador(400, 'SOLICITUD_INVALIDA', 'La imagen debe venir en base64.');
+    try {
+      return { borrador: await d.lectorMenu.leer({ datos, tipo }), lector: d.lectorMenu.nombre };
+    } catch (e) {
+      const mensaje = e instanceof LecturaFallida ? e.message : 'No se pudo leer la foto en este momento. Intenta de nuevo o captura el catálogo a mano.';
+      req.log.warn({ lector: d.lectorMenu.nombre, tipoError: (e as Error)?.constructor?.name }, 'lectura de menú fallida');
+      throw new ErrorMostrador(502, 'LECTURA_FALLIDA', mensaje);
+    }
   });
 
   // Cotizar: el backend calcula el importe con su catálogo. No llama a pey.

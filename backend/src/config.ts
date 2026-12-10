@@ -24,6 +24,9 @@ const esquema = z
     MAX_COBRO: z.string().optional().default(''),
     // "0" bloquea cobros nuevos (webhooks, conciliación y consultas siguen funcionando).
     COBROS_ACTIVOS: z.enum(['0', '1']).default('1'),
+    // Lectura de fotos de menú con Claude. Sin llave: solo con PROVIDER=mock se usa el lector de prueba.
+    ANTHROPIC_API_KEY: z.string().optional().default(''),
+    MENU_IA_MODELO: z.string().optional().default('claude-opus-5-5'),
   })
   .superRefine((c, ctx) => {
     if (c.MAX_COBRO && !/^(0|[1-9]\d{0,6})(\.\d{1,2})?$/.test(c.MAX_COBRO.trim())) {
