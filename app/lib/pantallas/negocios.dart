@@ -225,11 +225,13 @@ class PantallaEditarNegocio extends StatefulWidget {
   final int maxCobro;
   /// Inyectable en pruebas; en la app abre la galería.
   final Future<FotoMenu?> Function() elegirFoto;
+  final Future<FotoMenu?> Function() elegirPdf;
   const PantallaEditarNegocio({
     super.key,
     this.negocio,
     this.maxCobro = 100000000,
     this.elegirFoto = elegirFotoDeGaleria,
+    this.elegirPdf = elegirPdfDeArchivos,
   });
 
   @override
@@ -330,6 +332,7 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
             controlador: _catalogo,
             maxCobro: widget.maxCobro,
             elegirFoto: widget.elegirFoto,
+            elegirPdf: widget.elegirPdf,
             onGiroSugerido: (g) {
               if (_nuevo && _giro == Giro.general) setState(() => _giro = g);
             },

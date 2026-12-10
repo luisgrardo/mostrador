@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -33,7 +34,7 @@ Future<({BorradorCatalogo borrador, Giro giro})> cargarPlantilla(Plantilla p, {A
 }
 
 // ---------------------------------------------------------------------------------------------
-// Foto del menú
+// Foto o PDF del menú
 // ---------------------------------------------------------------------------------------------
 
 class FotoMenu {
@@ -42,8 +43,19 @@ class FotoMenu {
   const FotoMenu(this.bytes, this.tipo);
 }
 
-/// Tipo de imagen por sus primeros bytes (la galería no siempre trae extensión confiable).
+/// Límite del archivo que se manda al backend (el servidor rechaza PDF de más de 10 páginas).
+const maxBytesArchivo = 8 * 1024 * 1024;
+const maxPaginasPdf = 10;
+
+/// Archivo elegido que no se puede mandar (muy grande o ilegible). Su mensaje va directo al dueño.
+class ArchivoInvalido implements Exception {
+  final String mensaje;
+  const ArchivoInvalido(this.mensaje);
+}
+
+/// Tipo por sus primeros bytes (la galería no siempre trae extensión confiable).
 String tipoDeImagen(Uint8List b) {
+  if (b.length > 5 && ascii.decode(b.sublist(0, 5), allowInvalid: true) == '%PDF-') return 'application/pdf';
   if (b.length > 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return 'image/png';
   if (b.length > 12 &&
       ascii.decode(b.sublist(0, 4), allowInvalid: true) == 'RIFF' &&
@@ -63,7 +75,20 @@ Future<FotoMenu?> elegirFotoDeGaleria() async {
   );
   if (x == null) return null;
   final bytes = await x.readAsBytes();
+  if (bytes.length > maxBytesArchivo) throw const ArchivoInvalido('La foto pesa más de 8 MB.');
   return FotoMenu(bytes, tipoDeImagen(bytes));
+}
+
+/// Elige un PDF del teléfono (descargas, Drive, WhatsApp…).
+Future<FotoMenu?> elegirPdfDeArchivos() async {
+  final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf'], withData: true);
+  final f = r?.files.single;
+  if (f == null) return null;
+  final bytes = f.bytes;
+  if (bytes == null) throw const ArchivoInvalido('No se pudo leer el PDF.');
+  if (bytes.length > maxBytesArchivo) throw const ArchivoInvalido('El PDF pesa más de 8 MB. Sube solo las páginas del menú.');
+  if (tipoDeImagen(bytes) != 'application/pdf') throw const ArchivoInvalido('El archivo no es un PDF.');
+  return FotoMenu(bytes, 'application/pdf');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -247,8 +272,9 @@ class EditorCatalogo extends StatefulWidget {
   /// Al elegir plantilla, sugiere el giro (el dueño puede cambiarlo).
   final ValueChanged<Giro>? onGiroSugerido;
 
-  /// Inyectable en pruebas; en la app abre la galería.
+  /// Inyectables en pruebas; en la app abren la galería y el selector de archivos.
   final Future<FotoMenu?> Function() elegirFoto;
+  final Future<FotoMenu?> Function() elegirPdf;
 
   const EditorCatalogo({
     super.key,
@@ -256,6 +282,7 @@ class EditorCatalogo extends StatefulWidget {
     required this.maxCobro,
     this.onGiroSugerido,
     this.elegirFoto = elegirFotoDeGaleria,
+    this.elegirPdf = elegirPdfDeArchivos,
   });
 
   @override
@@ -318,11 +345,37 @@ class _EditorCatalogoState extends State<EditorCatalogo> {
 
   Future<void> _importarFoto() async {
     final api = TiendaScope.leer(context).api;
+    final esPdf = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const ValueKey('origenFoto'),
+            leading: const Icon(Icons.photo_library_rounded, color: Colores.marca),
+            title: const Text('Foto de la galería', style: TextStyle(fontWeight: FontWeight.w800)),
+            onTap: () => Navigator.pop(ctx, false),
+          ),
+          ListTile(
+            key: const ValueKey('origenPdf'),
+            leading: const Icon(Icons.picture_as_pdf_rounded, color: Colores.marca),
+            title: const Text('Archivo PDF', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Hasta $maxPaginasPdf páginas y 8 MB'),
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (esPdf == null || !mounted) return;
     final FotoMenu? foto;
     try {
-      foto = await widget.elegirFoto();
+      foto = await (esPdf ? widget.elegirPdf() : widget.elegirFoto());
+    } on ArchivoInvalido catch (e) {
+      _snack(e.mensaje);
+      return;
     } catch (_) {
-      _snack('No se pudo abrir la galería.');
+      _snack(esPdf ? 'No se pudo abrir el selector de archivos.' : 'No se pudo abrir la galería.');
       return;
     }
     if (foto == null || !mounted) return;
@@ -338,7 +391,7 @@ class _EditorCatalogoState extends State<EditorCatalogo> {
       setState(() => _avisos = b.avisos);
       _snack(
         n == 0
-            ? 'No encontré productos en la foto. Prueba con otra o captúralos a mano.'
+            ? 'No encontré productos en el archivo. Prueba con otro o captúralos a mano.'
             : 'Se agregaron $n productos${revisar > 0 ? ', $revisar con precio por revisar' : ''}. Revisa antes de guardar.',
       );
     } on ApiException catch (e) {
@@ -403,7 +456,7 @@ class _EditorCatalogoState extends State<EditorCatalogo> {
                   key: const ValueKey('importarFoto'),
                   onPressed: _leyendo ? null : _importarFoto,
                   icon: const Icon(Icons.photo_library_rounded),
-                  label: const Text('Importar foto'),
+                  label: const Text('Importar foto o PDF'),
                 ),
                 OutlinedButton.icon(
                   key: const ValueKey('capturarManual'),

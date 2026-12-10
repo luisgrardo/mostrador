@@ -123,6 +123,7 @@ void main() {
     expect(tipoDeImagen(Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])), 'image/png');
     expect(tipoDeImagen(Uint8List.fromList([...ascii.encode('RIFF'), 0, 0, 0, 0, ...ascii.encode('WEBP'), 0])), 'image/webp');
     expect(tipoDeImagen(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0, 0])), 'image/jpeg');
+    expect(tipoDeImagen(Uint8List.fromList(ascii.encode('%PDF-1.7 x'))), 'application/pdf');
   });
 
   test('la venta agrupa por categoría y deja al final los productos sin categoría', () {
@@ -168,6 +169,7 @@ void main() {
             child: PantallaEditarNegocio(
             maxCobro: 100,
             elegirFoto: () async => conFoto ? FotoMenu(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2]), 'image/jpeg') : null,
+            elegirPdf: () async => FotoMenu(Uint8List.fromList(ascii.encode('%PDF-1.4 menu')), 'application/pdf'),
             ),
           ),
         ),
@@ -181,7 +183,7 @@ void main() {
     testWidgets('ofrece los tres caminos', (tester) async {
       await montar(tester);
       expect(find.text('Usar plantilla'), findsOneWidget);
-      expect(find.text('Importar foto'), findsOneWidget);
+      expect(find.text('Importar foto o PDF'), findsOneWidget);
       expect(find.text('Capturar manualmente'), findsOneWidget);
       expect(find.text('Giro'), findsOneWidget);
       expect(find.text('Cuenta principal del comercio'), findsOneWidget);
@@ -207,6 +209,8 @@ void main() {
       await montar(tester);
       await tester.tap(find.byKey(const ValueKey('importarFoto')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('origenFoto')));
+      await tester.pumpAndSettle();
       expect(llamadas.where((l) => l.$2 == '/catalogo/leer-foto').single.$3, {'imagen': base64Encode([0xFF, 0xD8, 0xFF, 0xE0, 1, 2]), 'tipo': 'image/jpeg'});
       expect(llamadas.where((l) => l.$2 == '/negocios'), isEmpty); // la importación no guarda nada
       expect(find.text('Revisar precio'), findsOneWidget);
@@ -231,9 +235,25 @@ void main() {
       expect([for (final p in productosGuardados()) '${p['categoria']}/${p['nombre']}'], ['Tacos/Taco de pastor', 'Tacos/Agua de horchata']);
     });
 
+    testWidgets('PDF → mismo borrador; se manda como application/pdf', (tester) async {
+      await montar(tester);
+      await tester.tap(find.byKey(const ValueKey('importarFoto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hasta 10 páginas y 8 MB'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('origenPdf')));
+      await tester.pumpAndSettle();
+      final envio = llamadas.where((l) => l.$2 == '/catalogo/leer-foto').single.$3!;
+      expect(envio['tipo'], 'application/pdf');
+      expect(utf8.decode(base64Decode(envio['imagen'] as String)), '%PDF-1.4 menu');
+      expect(find.text('Revisar precio'), findsOneWidget);
+      expect(llamadas.where((l) => l.$2 == '/negocios'), isEmpty);
+    });
+
     testWidgets('si la lectura falla, el editor sigue y se captura a mano', (tester) async {
       await montar(tester, fotoStatus: 503);
       await tester.tap(find.byKey(const ValueKey('importarFoto')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('origenFoto')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Puedes seguir capturando a mano'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('capturarManual')));
