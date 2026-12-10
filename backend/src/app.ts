@@ -295,7 +295,8 @@ export function construirApp(d: Dependencias) {
     try {
       return { borrador: await d.lectorMenu.leer({ datos, tipo }), lector: d.lectorMenu.nombre };
     } catch (e) {
-      const mensaje = e instanceof LecturaFallida ? e.message : 'No se pudo leer la foto en este momento. Intenta de nuevo o captura el catálogo a mano.';
+      const que = tipo === 'application/pdf' ? 'el PDF' : 'la imagen';
+      const mensaje = e instanceof LecturaFallida ? e.message : `No se pudo leer ${que} en este momento. Intenta de nuevo o captura el catálogo a mano.`;
       req.log.warn({ lector: d.lectorMenu.nombre, tipoError: (e as Error)?.constructor?.name }, 'lectura de menú fallida');
       throw new ErrorMostrador(502, 'LECTURA_FALLIDA', mensaje);
     }

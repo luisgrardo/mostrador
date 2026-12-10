@@ -391,7 +391,9 @@ class _EditorCatalogoState extends State<EditorCatalogo> {
       setState(() => _avisos = b.avisos);
       _snack(
         n == 0
-            ? 'No encontré productos en el archivo. Prueba con otro o captúralos a mano.'
+            ? (foto.tipo == 'application/pdf'
+                ? 'No encontré productos en el PDF. Prueba con otro o captúralos a mano.'
+                : 'No encontré productos en la imagen. Prueba con otra o captúralos a mano.')
             : 'Se agregaron $n productos${revisar > 0 ? ', $revisar con precio por revisar' : ''}. Revisa antes de guardar.',
       );
     } on ApiException catch (e) {

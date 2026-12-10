@@ -144,7 +144,11 @@ export class LectorClaude implements LectorMenu {
       output_config: { effort: 'medium', format: zodOutputFormat(esquemaLectura) },
     });
     if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens' || !r.parsed_output) {
-      throw new LecturaFallida('No se pudo leer el menú de la foto. Intenta con otra foto o captura el catálogo a mano.');
+      throw new LecturaFallida(
+        archivo.tipo === 'application/pdf'
+          ? 'No se pudo leer el menú del PDF. Intenta con otro PDF o captura el catálogo a mano.'
+          : 'No se pudo leer el menú de la imagen. Intenta con otra imagen o captura el catálogo a mano.',
+      );
     }
     return aBorrador(r.parsed_output);
   }

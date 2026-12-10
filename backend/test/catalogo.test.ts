@@ -115,7 +115,19 @@ describe('POST /catalogo/leer-foto', () => {
     const r = await t.pedir('POST', '/catalogo/leer-foto', FOTO);
     expect(r.status).toBe(502);
     expect(r.body.error.codigo).toBe('LECTURA_FALLIDA');
-    expect(r.body.error.mensaje).toMatch(/a mano/);
+    expect(r.body.error.mensaje).toBe('No se pudo leer la imagen en este momento. Intenta de nuevo o captura el catálogo a mano.');
+  });
+
+  it('si la IA falla con un PDF, el mensaje habla del PDF', async () => {
+    const t = entorno({
+      nombre: 'roto',
+      leer: async () => {
+        throw new Error('401');
+      },
+    });
+    const r = await t.pedir('POST', '/catalogo/leer-foto', { imagen: pdf(2), tipo: 'application/pdf' });
+    expect(r.status).toBe(502);
+    expect(r.body.error.mensaje).toBe('No se pudo leer el PDF en este momento. Intenta de nuevo o captura el catálogo a mano.');
   });
 
   it('valida tipo e imagen', async () => {
