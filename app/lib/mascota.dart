@@ -169,6 +169,6 @@ class Logotipo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     'Mostrador',
-    style: TextStyle(fontFamily: Tipos.mano, fontSize: tamano, fontWeight: FontWeight.w700, color: color, height: 1),
+    style: TextStyle(fontFamily: Tipos.mano, fontVariations: Tipos.manoGruesa, fontSize: tamano, fontWeight: FontWeight.w700, color: color, height: 1),
   );
 }

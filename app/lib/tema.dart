@@ -16,9 +16,10 @@ class Colores {
 }
 
 /// Letra manuscrita solo para la marca y los festejos; montos, botones y datos van en letra normal.
-/// Si la fuente no está incluida en la app, Flutter usa la letra del sistema.
+/// Caveat es variable: el grosor se pide con [manoGruesa].
 class Tipos {
   static const mano = 'Caveat';
+  static const manoGruesa = [FontVariation('wght', 700)];
 }
 
 ThemeData temaMostrador() {

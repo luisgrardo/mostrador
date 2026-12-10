@@ -116,7 +116,7 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
               scale: CurvedAnimation(parent: _anim, curve: const Interval(0.3, 0.7, curve: Curves.elasticOut)),
               child: const Text('¡Pagado!',
                   style: TextStyle(
-                      fontFamily: Tipos.mano, fontSize: 64, fontWeight: FontWeight.w700, color: Colores.pagado, height: 1.1)),
+                      fontFamily: Tipos.mano, fontVariations: Tipos.manoGruesa, fontSize: 64, fontWeight: FontWeight.w700, color: Colores.pagado, height: 1.1)),
             ),
             FadeTransition(
               opacity: entrada,

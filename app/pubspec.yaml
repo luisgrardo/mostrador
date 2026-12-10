@@ -68,6 +68,11 @@ flutter:
   assets:
     - assets/sonidos/
     - assets/plantillas/
+  # Letra manuscrita de la marca (Caveat, SIL OFL 1.1; licencia en assets/fuentes/OFL.txt).
+  fonts:
+    - family: Caveat
+      fonts:
+        - asset: assets/fuentes/Caveat.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
