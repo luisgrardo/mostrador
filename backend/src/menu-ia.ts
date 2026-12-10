@@ -13,6 +13,23 @@ import { aCentavos, aTexto } from './money.js';
 
 export const TIPOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type TipoImagen = (typeof TIPOS_IMAGEN)[number];
+/** Lo que acepta la lectura: foto del menú o PDF (hasta MAX_PAGINAS_PDF páginas). */
+export const TIPOS_ARCHIVO = [...TIPOS_IMAGEN, 'application/pdf'] as const;
+export type TipoArchivo = (typeof TIPOS_ARCHIVO)[number];
+export const MAX_PAGINAS_PDF = 10;
+
+/**
+ * Páginas de un PDF contando sus objetos /Type /Page. null si no se puede saber
+ * (p. ej. objetos comprimidos); en ese caso la IA lee el documento y el límite de tamaño sigue aplicando.
+ */
+export function paginasPdf(pdf: Buffer): number | null {
+  const texto = pdf.toString('latin1');
+  const n = texto.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+  if (n > 0) return n;
+  // Respaldo: el /Count del árbol de páginas, si quedó sin comprimir.
+  const cuentas = [...texto.matchAll(/\/Count\s+(\d+)/g)].map((m) => Number(m[1]));
+  return cuentas.length ? Math.max(...cuentas) : null;
+}
 
 export interface ProductoLeido {
   nombre: string;
@@ -31,7 +48,7 @@ export interface BorradorCatalogo {
 
 export interface LectorMenu {
   readonly nombre: string;
-  leer(imagen: { datos: string; tipo: TipoImagen }): Promise<BorradorCatalogo>;
+  leer(archivo: { datos: string; tipo: TipoArchivo }): Promise<BorradorCatalogo>;
 }
 
 /** Lo que pedimos a la IA. Los precios como texto tal como se ven; el servidor los valida. */
@@ -86,14 +103,14 @@ export function aBorrador(l: LecturaIA): BorradorCatalogo {
   return { categorias, productos, avisos };
 }
 
-const INSTRUCCIONES = `Lees la foto de la carta o menú de un negocio mexicano y devuelves su catálogo.
+const INSTRUCCIONES = `Lees la foto o el PDF de la carta o menú de un negocio mexicano y devuelves su catálogo. Si es un PDF de varias páginas, junta todas en un solo catálogo sin repetir productos.
 - Conserva las secciones que trae la carta (por ejemplo "Tacos", "Bebidas", "Pasteles") como categorías, en el mismo orden, con deLaCarta=true.
 - Si la carta no tiene secciones, o un producto no cae en ninguna, sugiere categorías cortas y genéricas con deLaCarta=false.
 - Un producto por cada platillo o artículo con su nombre tal como aparece (sin descripciones largas). Si hay tamaños con precio distinto, haz un producto por tamaño ("Agua chica", "Agua grande").
 - precio: solo el número en pesos tal como se lee ("25", "32.50"). Si no aparece, pon null. Si está borroso, tapado, es un rango o dudas del número, pon tu mejor lectura y precioDudoso=true. Nunca inventes un precio.
 - Ignora teléfonos, horarios, promociones sin precio y textos decorativos.
 - avisos: frases breves en español sobre problemas de la foto (borrosa, cortada, ilegible). Vacío si no hay.
-- Si la imagen no es un menú, devuelve categorias vacío y un aviso que lo diga.`;
+- Si la imagen o el documento no es un menú, devuelve categorias vacío y un aviso que lo diga.`;
 
 export class LectorClaude implements LectorMenu {
   readonly nombre = 'claude';
@@ -106,7 +123,11 @@ export class LectorClaude implements LectorMenu {
     this.cliente = new Anthropic({ apiKey, timeout: 90_000, maxRetries: 1 });
   }
 
-  async leer(imagen: { datos: string; tipo: TipoImagen }): Promise<BorradorCatalogo> {
+  async leer(archivo: { datos: string; tipo: TipoArchivo }): Promise<BorradorCatalogo> {
+    const fuente: Anthropic.ContentBlockParam =
+      archivo.tipo === 'application/pdf'
+        ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: archivo.datos } }
+        : { type: 'image', source: { type: 'base64', media_type: archivo.tipo, data: archivo.datos } };
     const r = await this.cliente.messages.parse({
       model: this.modelo,
       max_tokens: 16000,
@@ -115,7 +136,7 @@ export class LectorClaude implements LectorMenu {
         {
           role: 'user',
           content: [
-            { type: 'image', source: { type: 'base64', media_type: imagen.tipo, data: imagen.datos } },
+            fuente,
             { type: 'text', text: 'Convierte esta carta en el catálogo.' },
           ],
         },

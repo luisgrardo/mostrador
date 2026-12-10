@@ -5,7 +5,7 @@ import { CANALES, ESTADOS, ServicioCobros, type Cobro } from './charges.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ErrorMostrador } from './errors.js';
-import { LecturaFallida, TIPOS_IMAGEN, type LectorMenu } from './menu-ia.js';
+import { LecturaFallida, MAX_PAGINAS_PDF, TIPOS_ARCHIVO, paginasPdf, type LectorMenu } from './menu-ia.js';
 import { MontoInvalidoError, aCentavos, aTexto } from './money.js';
 import { GIROS, ServicioNegocios, type EntradaCotizar, type Principal } from './negocios.js';
 import { MockProvider } from './pey/mock.js';
@@ -266,19 +266,32 @@ export function construirApp(d: Dependencias) {
     return negocios.reemplazarProductos(req.params.id, productos);
   });
 
-  // Foto del menú → borrador de catálogo. Solo el dueño. No guarda nada: el dueño revisa en el editor.
+  // Foto o PDF del menú → borrador de catálogo. Solo el dueño. No guarda nada: el dueño revisa en el editor.
+  // 8 MB de archivo ≈ 10.7 MB en base64.
   const esquemaFoto = z.object({
-    imagen: z.string().min(100, 'imagen vacía').max(8_000_000, 'la foto es demasiado grande'),
-    tipo: z.enum(TIPOS_IMAGEN),
+    imagen: z.string().min(100, 'archivo vacío').max(11_000_000, 'el archivo es demasiado grande (máximo 8 MB)'),
+    tipo: z.enum(TIPOS_ARCHIVO),
   });
-  app.post('/catalogo/leer-foto', { bodyLimit: 8 * 1024 * 1024 }, async (req) => {
+  app.post('/catalogo/leer-foto', { bodyLimit: 12 * 1024 * 1024 }, async (req) => {
     soloAdmin(req);
     const { imagen, tipo } = esquemaFoto.parse(req.body ?? {});
     if (!d.lectorMenu) {
       throw new ErrorMostrador(503, 'IA_NO_DISPONIBLE', 'La lectura de fotos no está configurada en el servidor. Captura el catálogo a mano.');
     }
     const datos = imagen.replace(/^data:[^,]*,/, '').replace(/\s/g, '');
-    if (!/^[A-Za-z0-9+/]+=*$/.test(datos)) throw new ErrorMostrador(400, 'SOLICITUD_INVALIDA', 'La imagen debe venir en base64.');
+    if (!/^[A-Za-z0-9+/]+=*$/.test(datos)) throw new ErrorMostrador(400, 'SOLICITUD_INVALIDA', 'El archivo debe venir en base64.');
+    if (tipo === 'application/pdf') {
+      const pdf = Buffer.from(datos, 'base64');
+      if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') throw new ErrorMostrador(400, 'SOLICITUD_INVALIDA', 'El archivo no es un PDF.');
+      const paginas = paginasPdf(pdf);
+      if (paginas !== null && paginas > MAX_PAGINAS_PDF) {
+        throw new ErrorMostrador(
+          422,
+          'PDF_DEMASIADAS_PAGINAS',
+          `El PDF tiene ${paginas} páginas; el máximo es ${MAX_PAGINAS_PDF}. Sube solo las páginas del menú.`,
+        );
+      }
+    }
     try {
       return { borrador: await d.lectorMenu.leer({ datos, tipo }), lector: d.lectorMenu.nombre };
     } catch (e) {

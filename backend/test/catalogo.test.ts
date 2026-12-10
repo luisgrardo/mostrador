@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { LectorPrueba, aBorrador, type LectorMenu } from '../src/menu-ia.js';
+import { LectorPrueba, aBorrador, paginasPdf, type LectorMenu } from '../src/menu-ia.js';
 import { auth, crearEntorno } from './helpers.js';
 
 const FOTO = { imagen: 'A'.repeat(200), tipo: 'image/jpeg' };
+
+/** PDF mínimo con n páginas (suficiente para contar /Type /Page). */
+function pdf(n: number) {
+  const paginas = Array.from({ length: n }, (_, i) => `${i + 3} 0 obj << /Type /Page /Parent 2 0 R >> endobj`).join('\n');
+  const texto = `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Count ${n} >> endobj\n${paginas}\n%%EOF`;
+  return Buffer.from(texto.padEnd(200, ' '), 'latin1').toString('base64');
+}
 
 function entorno(lectorMenu: LectorMenu | null = new LectorPrueba()) {
   const e = crearEntorno({ lectorMenu });
@@ -115,6 +122,39 @@ describe('POST /catalogo/leer-foto', () => {
     const t = entorno();
     expect((await t.pedir('POST', '/catalogo/leer-foto', { imagen: 'A'.repeat(200), tipo: 'image/gif' })).status).toBe(400);
     expect((await t.pedir('POST', '/catalogo/leer-foto', { imagen: '¿'.repeat(200), tipo: 'image/png' })).status).toBe(400);
+  });
+});
+
+describe('leer-foto con PDF', () => {
+  it('acepta un PDF de hasta 10 páginas y se lo pasa al lector como PDF', async () => {
+    const tipos: string[] = [];
+    const t = entorno({ nombre: 'espía', leer: async (a) => (tipos.push(a.tipo), new LectorPrueba().leer()) });
+    const r = await t.pedir('POST', '/catalogo/leer-foto', { imagen: pdf(10), tipo: 'application/pdf' });
+    expect(r.status).toBe(200);
+    expect(r.body.borrador.productos.length).toBeGreaterThan(0);
+    expect(tipos).toEqual(['application/pdf']);
+  });
+
+  it('rechaza un PDF de más de 10 páginas sin llamar a la IA', async () => {
+    let llamadas = 0;
+    const t = entorno({ nombre: 'espía', leer: async () => (llamadas++, new LectorPrueba().leer()) });
+    const r = await t.pedir('POST', '/catalogo/leer-foto', { imagen: pdf(11), tipo: 'application/pdf' });
+    expect(r.status).toBe(422);
+    expect(r.body.error.codigo).toBe('PDF_DEMASIADAS_PAGINAS');
+    expect(r.body.error.mensaje).toContain('11 páginas');
+    expect(llamadas).toBe(0);
+  });
+
+  it('rechaza un archivo que dice ser PDF y no lo es', async () => {
+    const t = entorno();
+    const r = await t.pedir('POST', '/catalogo/leer-foto', { imagen: 'A'.repeat(200), tipo: 'application/pdf' });
+    expect(r.status).toBe(400);
+  });
+
+  it('cuenta páginas; con objetos comprimidos usa /Count o no sabe', () => {
+    expect(paginasPdf(Buffer.from(pdf(3), 'base64'))).toBe(3);
+    expect(paginasPdf(Buffer.from('%PDF-1.7 << /Type /Pages /Count 14 >>', 'latin1'))).toBe(14);
+    expect(paginasPdf(Buffer.from('%PDF-1.7 stream comprimido', 'latin1'))).toBeNull();
   });
 });
 
