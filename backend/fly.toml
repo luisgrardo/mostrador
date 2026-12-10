@@ -14,8 +14,10 @@ primary_region = "dfw" # Dallas: la región más cercana a México que ofrece Fl
   CHARGE_EXPIRATION_SECONDS = "600"
   RECONCILE_INTERVAL_SECONDS = "20"
   LOG_LEVEL = "info"
-  # Tope por cobro mientras se prueba con la cuenta de pruebas de pey (lo pagado ahí no se devuelve).
-  MAX_COBRO = "1.00"
+  # Tope por cobro. Vacío = sin tope propio (solo el máximo general de $1,000,000.00).
+  # Decisión del dueño (2026-12-10): sin tope para mostrar precios reales; en la demo se cobra $0.01.
+  # Para volver a limitar: MAX_COBRO = "1.00" y fly deploy.
+  MAX_COBRO = ""
   # "0" pausa los cobros nuevos sin afectar webhooks ni consultas.
   COBROS_ACTIVOS = "1"
   # PUBLIC_URL se define al desplegar: https://<app>.fly.dev
