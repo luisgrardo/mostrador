@@ -38,7 +38,10 @@ const taquilla: Negocio = {
   cobro: 'simulado',
   destino: { modo: 'principal', descripcion: 'Cuenta principal del comercio' },
   activo: true,
-  productos: [{ id: 'prd_boleto', nombre: 'Boleto general', precio: '80.00', activo: true }],
+  productos: [
+    { id: 'prd_boleto', nombre: 'Boleto general', precio: '80.00', activo: true },
+    { id: 'prd_pay', nombre: 'Pay de queso', precio: '0.01', activo: true, categoria: 'Pays' },
+  ],
 };
 
 function cotizacion(p: Partial<Cotizacion> = {}): Cotizacion {
@@ -160,6 +163,17 @@ describe('herramientas MCP', () => {
     expect(texto(r)).toContain('Boleto general: $80.00 (productoId prd_boleto)');
     expect(texto(r)).toContain('SIMULADO');
     expect(r.structuredContent.negocios[0]).toMatchObject({ id: 'neg_1', cobro: 'simulado' });
+  });
+
+  it('listar_negocios muestra la categoría; los productos sin categoría salen igual', async () => {
+    const c = await conectar(backendFalso().b);
+    const r: any = await c.callTool({ name: 'listar_negocios', arguments: {} });
+    expect(texto(r)).toContain('[Pays] Pay de queso: $0.01 (productoId prd_pay)');
+    expect(texto(r)).toContain('  - Boleto general: $80.00');
+    expect(r.structuredContent.negocios[0].productos).toEqual([
+      { id: 'prd_boleto', nombre: 'Boleto general', precio: '80.00', categoria: null },
+      { id: 'prd_pay', nombre: 'Pay de queso', precio: '0.01', categoria: 'Pays' },
+    ]);
   });
 
   it('cotizar pasa productos y cantidades, y pide confirmación antes de cobrar', async () => {

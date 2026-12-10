@@ -43,7 +43,7 @@ export interface Negocio {
   cobro: ModoCobro;
   destino: { modo: string; descripcion: string };
   activo: boolean;
-  productos: { id: string; nombre: string; precio: string; activo: boolean }[];
+  productos: { id: string; nombre: string; precio: string; activo: boolean; categoria?: string | null }[];
 }
 
 export interface Cotizacion {

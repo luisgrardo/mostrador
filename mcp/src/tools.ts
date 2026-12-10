@@ -120,7 +120,7 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
                   (n) =>
                     `${n.nombre} (id ${n.id}) — ${MODO[n.cobro] ?? n.cobro}\n` +
                     (n.productos.length
-                      ? n.productos.map((p) => `  - ${p.nombre}: $${p.precio} (productoId ${p.id})`).join('\n')
+                      ? n.productos.map((p) => `  - ${p.categoria ? `[${p.categoria}] ` : ''}${p.nombre}: $${p.precio} (productoId ${p.id})`).join('\n')
                       : '  (sin productos)'),
                 )
                 .join('\n');
@@ -129,7 +129,7 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
             id: n.id,
             nombre: n.nombre,
             cobro: n.cobro,
-            productos: n.productos.map((p) => ({ id: p.id, nombre: p.nombre, precio: p.precio })),
+            productos: n.productos.map((p) => ({ id: p.id, nombre: p.nombre, precio: p.precio, categoria: p.categoria ?? null })),
           })),
         });
       } catch (e) {
