@@ -108,7 +108,10 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Center(child: Mascota(alto: 112)),
+                  FutureBuilder(
+                    future: _resumen,
+                    builder: (context, r) => _MascotaConNota(cobrado: r.data?.total.pagado),
+                  ),
                   const SizedBox(height: 12),
                   const _FormasDeCobro(),
                   const SizedBox(height: 12),
@@ -169,6 +172,45 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
           ),
         );
       },
+    );
+  }
+}
+
+/// La mascota con una nota a mano en rojo: lo cobrado hoy o un ánimo para empezar.
+class _MascotaConNota extends StatelessWidget {
+  final int? cobrado;
+  const _MascotaConNota({required this.cobrado});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = cobrado;
+    final nota = c == null ? null : (c > 0 ? '¡hoy ${pesos(c)}!' : '¡a vender!');
+    return SizedBox(
+      height: 124,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Mascota(alto: 112),
+          if (nota != null)
+            Positioned(
+              right: 0,
+              top: 4,
+              child: Transform.rotate(
+                angle: -0.14,
+                child: Text(
+                  nota,
+                  key: const ValueKey('notaHoy'),
+                  style: const TextStyle(
+                    fontFamily: Tipos.mano,
+                    fontVariations: Tipos.manoGruesa,
+                    fontSize: 30,
+                    color: Colores.notaRoja,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

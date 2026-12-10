@@ -7,6 +7,8 @@ class Colores {
   static const marcaOscuro = Color(0xFF173C7D);
   static const marcaSuave = Color(0xFFDCE6F7);
   static const pagado = Color(0xFF2E8B57);
+  /// Rojo de las notas a mano (solo adorno, nunca para errores).
+  static const notaRoja = Color(0xFFD8343A);
   static const fondo = Color(0xFFF7F1E1);
   static const papel = Color(0xFFFFFDF7);
   static const tinta = Color(0xFF1A1F2E);
