@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Papel crema de la identidad de Mostrador (igual que Colores.fondo en lib/tema.dart). -->
+    <color name="fondo_mostrador">#F7F1E1</color>
+</resources>

@@ -4,12 +4,16 @@ import '../api.dart';
 import '../estado.dart';
 import '../main.dart';
 import '../tema.dart';
-import 'negocios.dart';
+import '../mascota.dart';
+import 'inicio.dart';
 
 /// Conexión con el backend: URL y token (del dueño o de un operador). Nada de pey vive en el teléfono.
 class PantallaAjustes extends StatefulWidget {
   final bool primeraVez;
-  const PantallaAjustes({super.key, this.primeraVez = false});
+  /// Vive como pestaña de la barra inferior: al guardar no cierra la pantalla, avisa con alGuardar.
+  final bool enPestana;
+  final VoidCallback? alGuardar;
+  const PantallaAjustes({super.key, this.primeraVez = false, this.enPestana = false, this.alGuardar});
 
   @override
   State<PantallaAjustes> createState() => _PantallaAjustesState();
@@ -58,7 +62,12 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
     await TiendaScope.leer(context).guardarAjustes(url: _url.text, token: _token.text);
     if (!mounted) return;
     if (widget.primeraVez) {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PantallaNegocios()));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PantallaInicio()));
+    } else if (widget.enPestana) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Ajustes guardados')));
+      widget.alGuardar?.call();
     } else {
       Navigator.pop(context);
     }
@@ -67,9 +76,13 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.primeraVez ? 'Bienvenido a Mostrador' : 'Ajustes')),
+      appBar: AppBar(title: Text(widget.primeraVez ? 'Bienvenido' : 'Ajustes')),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        if (widget.primeraVez)
+        if (widget.primeraVez) ...[
+          const Center(child: Mascota(alto: 130)),
+          const SizedBox(height: 8),
+          const Center(child: Logotipo(tamano: 46)),
+          const SizedBox(height: 16),
           const Padding(
             padding: EdgeInsets.only(bottom: 20),
             child: Text(
@@ -78,6 +91,7 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
               style: TextStyle(fontSize: 16, color: Colores.apagado),
             ),
           ),
+        ],
         TextField(
           controller: _url,
           keyboardType: TextInputType.url,

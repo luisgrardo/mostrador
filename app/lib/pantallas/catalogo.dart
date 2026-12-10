@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../api.dart';
 import '../dinero.dart';
 import '../main.dart';
+import '../mascota.dart';
 import '../modelos.dart';
 import '../tema.dart';
 
@@ -470,9 +471,15 @@ class _EditorCatalogoState extends State<EditorCatalogo> {
             ),
             if (_leyendo) ...[
               const SizedBox(height: 14),
+              const Row(children: [
+                Mascota(pose: Pose.lee, alto: 56),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text('Leyendo el menú… puede tardar unos segundos.', style: TextStyle(color: Colores.apagado)),
+                ),
+              ]),
+              const SizedBox(height: 8),
               const LinearProgressIndicator(),
-              const SizedBox(height: 6),
-              const Text('Leyendo el menú… puede tardar unos segundos.', style: TextStyle(color: Colores.apagado)),
             ],
             if (_avisos.isNotEmpty) ...[
               const SizedBox(height: 12),

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../api.dart';
 import '../dinero.dart';
 import '../main.dart';
+import '../mascota.dart';
 import '../modelos.dart';
 import '../tema.dart';
 import 'pagado.dart';
@@ -205,6 +206,7 @@ class _PantallaCobroState extends State<PantallaCobro> {
           EstadoCobro.error => _vistaFinal(
               icono: Icons.error_outline_rounded,
               color: Colores.error,
+              mascota: true,
               titulo: 'No se pudo cobrar',
               detalle: c.errorMensaje ?? 'Ocurrió un error al crear el cobro.',
               principal: ('Intentar de nuevo', () => Navigator.pop(context, SalidaCobro.regenerar)),
@@ -213,6 +215,7 @@ class _PantallaCobroState extends State<PantallaCobro> {
           EstadoCobro.incierto => _vistaFinal(
               icono: Icons.help_outline_rounded,
               color: Colores.pendiente,
+              mascota: true,
               titulo: 'No sabemos si se generó el QR',
               detalle: 'pey no respondió a tiempo. No hay QR que mostrar y no se generó otro para no cobrar dos veces. '
                   'Si el cliente no ve ningún QR, cancela este y genera uno nuevo.',
@@ -357,11 +360,12 @@ class _PantallaCobroState extends State<PantallaCobro> {
     required String titulo,
     required String detalle,
     required (String, VoidCallback) principal,
+    bool mascota = false,
   }) {
     return Padding(
       padding: const EdgeInsets.all(28),
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Icon(icono, size: 110, color: color),
+        if (mascota) const Mascota(pose: Pose.preocupada, alto: 130) else Icon(icono, size: 110, color: color),
         const SizedBox(height: 20),
         Text(titulo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
         const SizedBox(height: 12),

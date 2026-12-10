@@ -166,22 +166,21 @@ class TarjetaHoy extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = resumen;
-    const suave = TextStyle(color: Colors.white70, fontSize: 15);
+    const suave = TextStyle(color: Colores.apagado, fontSize: 15);
     return Card(
-      color: Colores.marca,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: r == null ? null : () => _detalle(context, r),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r == null ? 'Hoy' : 'Hoy · ${fechaCorta(r.fecha)}', style: const TextStyle(color: Colors.white70, fontSize: 16)),
+            Text(r == null ? 'Hoy' : 'Hoy · ${fechaCorta(r.fecha)}', style: const TextStyle(color: Colores.marca, fontSize: 16, fontWeight: FontWeight.w600)),
             if (r == null)
               Text(cargando ? 'Calculando…' : 'Resumen no disponible',
-                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800))
+                  style: const TextStyle(color: Colores.tinta, fontSize: 22, fontWeight: FontWeight.w800))
             else ...[
               Text('${pesos(r.total.pagado)} cobrado',
-                  style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900)),
+                  style: const TextStyle(color: Colores.tinta, fontSize: 34, fontWeight: FontWeight.w900)),
               Row(children: [
                 Expanded(
                   child: Text(
@@ -192,7 +191,7 @@ class TarjetaHoy extends StatelessWidget {
                     style: suave,
                   ),
                 ),
-                const Text('Ver detalle ›', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+                const Text('Ver detalle ›', style: TextStyle(color: Colores.marca, fontSize: 15, fontWeight: FontWeight.w700)),
               ]),
             ],
           ]),

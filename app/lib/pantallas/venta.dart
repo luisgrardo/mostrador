@@ -151,9 +151,9 @@ class _PantallaVentaState extends State<PantallaVenta> {
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: Colores.papel,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, -4))],
+            border: Border(top: BorderSide(color: Colores.marca, width: 1.5)),
           ),
           child: FilledButton(
             onPressed: _articulos == 0 || _ocupado ? null : _cotizar,

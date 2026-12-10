@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../dinero.dart';
+import '../mascota.dart';
 import '../modelos.dart';
 import '../tema.dart';
 
@@ -99,22 +100,28 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
     final c = widget.cobro;
     final entrada = CurvedAnimation(parent: _anim, curve: const Interval(0.45, 1, curve: Curves.easeOutCubic));
     return Scaffold(
-      backgroundColor: Colores.pagado,
+      backgroundColor: Colores.fondo,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           child: Column(children: [
-            _Palomita(animacion: _anim),
-            const SizedBox(height: 14),
+            ScaleTransition(
+              scale: CurvedAnimation(parent: _anim, curve: const Interval(0, 0.45, curve: Curves.elasticOut)),
+              child: Stack(clipBehavior: Clip.none, children: [
+                const Mascota(pose: Pose.festeja, alto: 150),
+                Positioned(right: -6, bottom: 0, child: _Palomita(animacion: _anim)),
+              ]),
+            ),
             ScaleTransition(
               scale: CurvedAnimation(parent: _anim, curve: const Interval(0.3, 0.7, curve: Curves.elasticOut)),
-              child: const Text('PAGADO',
-                  style: TextStyle(fontSize: 48, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 2, height: 1.1)),
+              child: const Text('¡Pagado!',
+                  style: TextStyle(
+                      fontFamily: Tipos.mano, fontSize: 64, fontWeight: FontWeight.w700, color: Colores.pagado, height: 1.1)),
             ),
             FadeTransition(
               opacity: entrada,
               child: Text(pesos(c.monto),
-                  style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white)),
+                  style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w900, color: Colores.tinta, height: 1.1)),
             ),
             if (c.textoAlerta != null) ...[
               const SizedBox(height: 14),
@@ -148,16 +155,13 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
             FadeTransition(
               opacity: entrada,
               child: Column(children: [
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colores.marcaOscuro),
+                OutlinedButton.icon(
                   onPressed: _compartiendo ? null : _compartir,
                   icon: const Icon(Icons.ios_share_rounded),
                   label: const Text('Compartir comprobante'),
                 ),
                 const SizedBox(height: 10),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70, width: 2)),
+                FilledButton(
                   // Vuelve a donde se cobró (pantalla de cobro, catálogo o historial).
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Listo'),
@@ -171,7 +175,7 @@ class _PantallaPagadoState extends State<PantallaPagado> with SingleTickerProvid
   }
 }
 
-/// Círculo blanco que aparece y una palomita que se dibuja.
+/// Círculo verde que aparece y una palomita blanca que se dibuja.
 class _Palomita extends StatelessWidget {
   final Animation<double> animacion;
   const _Palomita({required this.animacion});
@@ -183,12 +187,12 @@ class _Palomita extends StatelessWidget {
     return ScaleTransition(
       scale: circulo,
       child: Container(
-        width: 104,
-        height: 104,
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        width: 58,
+        height: 58,
+        decoration: BoxDecoration(
+          color: Colores.pagado,
           shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8))],
+          border: Border.all(color: Colores.fondo, width: 3),
         ),
         child: AnimatedBuilder(
           animation: trazo,
@@ -210,9 +214,9 @@ class _PintorPalomita extends CustomPainter {
       ..lineTo(s.width * 0.44, s.height * 0.68)
       ..lineTo(s.width * 0.75, s.height * 0.35);
     final pincel = Paint()
-      ..color = Colores.pagado
+      ..color = Colors.white
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 11
+      ..strokeWidth = 6
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     for (final m in ruta.computeMetrics()) {
@@ -263,7 +267,10 @@ class Comprobante extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+      decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colores.marca, width: 1.5)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Container(

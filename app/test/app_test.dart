@@ -8,6 +8,7 @@ import 'package:mostrador/api.dart';
 import 'package:mostrador/dinero.dart';
 import 'package:mostrador/estado.dart';
 import 'package:mostrador/main.dart';
+import 'package:mostrador/mascota.dart';
 import 'package:mostrador/modelos.dart';
 import 'package:mostrador/pantallas/cobro.dart';
 import 'package:mostrador/pantallas/historial.dart';
@@ -238,6 +239,30 @@ void main() {
       expect(find.byTooltip('Configurar'), findsNothing);
       expect(find.byTooltip('Quién puede cobrar'), findsNothing);
       expect(find.byTooltip('Ajustes'), findsOneWidget);
+    });
+
+    testWidgets('la barra inferior lleva a Cobros y Ajustes; el inicio muestra la mascota', (tester) async {
+      await montar(tester, rol: 'admin');
+      expect(find.byType(Mascota), findsOneWidget);
+      expect(find.text('QR en mostrador'), findsOneWidget);
+      await tester.tap(find.text('Cobros'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Cobros'), findsOneWidget);
+      await tester.tap(find.text('Ajustes'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Ajustes'), findsOneWidget);
+      expect(find.text('Guardar'), findsOneWidget);
+      await tester.tap(find.text('Negocios'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dulce Temporada'), findsOneWidget);
+    });
+
+    testWidgets('la mascota se dibuja en todas sus poses', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: Wrap(children: [for (final p in Pose.values) Mascota(pose: p, alto: 80)])),
+      ));
+      expect(find.byType(Mascota), findsNWidgets(Pose.values.length));
+      expect(tester.takeException(), isNull);
     });
   });
 

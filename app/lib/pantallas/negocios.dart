@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../dinero.dart';
 import '../main.dart';
+import '../mascota.dart';
 import '../modelos.dart';
 import '../tema.dart';
-import 'ajustes.dart';
 import 'catalogo.dart';
 import 'historial.dart';
 import 'venta.dart';
@@ -30,8 +30,20 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
     return (yo: r.$1, negocios: r.$2);
   }
 
+  late Future<ResumenDia?> _resumen = _cargarResumen();
+
+  /// El resumen del día es opcional: si falla, la lista de negocios se muestra igual.
+  Future<ResumenDia?> _cargarResumen() async {
+    try {
+      return await TiendaScope.leer(context).api.resumenDia();
+    } on Object {
+      return null;
+    }
+  }
+
   void _recargar() => setState(() {
     _negocios = _cargar();
+    _resumen = _cargarResumen();
   });
 
   Future<void> _editar(int maxCobro, [Negocio? n]) async {
@@ -51,65 +63,87 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
         final esAdmin = snap.data?.yo.esAdmin ?? false;
         final maxCobro = snap.data?.yo.maxCobro ?? 100000000;
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Negocios'),
-            actions: [
-              if (esAdmin)
-                IconButton(
-                  tooltip: 'Quién puede cobrar',
-                  icon: const Icon(Icons.badge_outlined),
-                  onPressed:
-                      () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaOperadores())),
-                ),
-              IconButton(
-                tooltip: 'Cobros',
-                icon: const Icon(Icons.receipt_long_rounded),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaHistorial())),
-              ),
-              IconButton(
-                tooltip: 'Ajustes',
-                icon: const Icon(Icons.settings_rounded),
-                onPressed: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaAjustes()));
-                  _recargar();
-                },
-              ),
-            ],
-          ),
           floatingActionButton:
               esAdmin
                   ? FloatingActionButton.extended(
                     onPressed: () => _editar(maxCobro),
-                    icon: const Icon(Icons.add_business_rounded),
+                    icon: const Icon(Icons.add_rounded),
                     label: const Text('Nuevo negocio'),
                   )
                   : null,
-          body: Builder(
-            builder: (context) {
-              if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-              if (snap.hasError) return _Error(snap.error.toString(), _recargar);
-              final lista = snap.data!.negocios;
-              return RefreshIndicator(
-                onRefresh: () async => _recargar(),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
-                  children: [
-                    const Text(
-                      'Cada negocio tiene su giro, su cuenta y, si quieres, un catálogo; el cobro CoDi es el mismo. '
-                      'Crear un negocio no abre ni activa ninguna cuenta.',
-                      style: TextStyle(fontSize: 15, color: Colores.apagado),
-                    ),
-                    const SizedBox(height: 16),
-                    if (lista.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 48),
-                        child: Text(
-                          'Aún no hay negocios.\nAgrega uno, por ejemplo tu repostería.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 18, color: Colores.apagado),
+          body: SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              onRefresh: () async => _recargar(),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Logotipo(),
+                            SizedBox(height: 2),
+                            Text(
+                              'TU TIENDITA COBRA CON CODI',
+                              style: TextStyle(fontSize: 12, letterSpacing: 0.8, color: Colores.marca),
+                            ),
+                          ],
                         ),
                       ),
-                    for (final n in lista) ...[
+                      if (esAdmin)
+                        IconButton(
+                          tooltip: 'Quién puede cobrar',
+                          color: Colores.marca,
+                          icon: const Icon(Icons.badge_outlined),
+                          onPressed:
+                              () => Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const PantallaOperadores()),
+                              ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Center(child: Mascota(alto: 112)),
+                  const SizedBox(height: 12),
+                  const _FormasDeCobro(),
+                  const SizedBox(height: 12),
+                  FutureBuilder(
+                    future: _resumen,
+                    builder:
+                        (context, r) => TarjetaHoy(
+                          resumen: r.data,
+                          cargando: r.connectionState != ConnectionState.done,
+                        ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Tus negocios',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colores.marca),
+                  ),
+                  const SizedBox(height: 8),
+                  if (snap.connectionState != ConnectionState.done)
+                    const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+                  else if (snap.hasError)
+                    _Error(snap.error.toString(), _recargar)
+                  else ...[
+                    if (snap.data!.negocios.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          esAdmin
+                              ? 'Aún no hay negocios. Crea el primero con «Nuevo negocio»: '
+                                  'usa una plantilla, una foto del menú o captúralo a mano.'
+                              : 'Aún no tienes negocios asignados. Pide acceso al dueño del comercio.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 16, color: Colores.apagado),
+                        ),
+                      ),
+                    for (final n in snap.data!.negocios) ...[
                       _TarjetaNegocio(
                         negocio: n,
                         onCobrar:
@@ -123,15 +157,137 @@ class _PantallaNegociosState extends State<PantallaNegocios> {
                       ),
                       const SizedBox(height: 12),
                     ],
+                    const Text(
+                      'Cada negocio tiene su giro, su cuenta y, si quieres, un catálogo; el cobro CoDi es el mismo. '
+                      'Crear un negocio no abre ni activa ninguna cuenta.',
+                      style: TextStyle(fontSize: 13, color: Colores.apagado),
+                    ),
                   ],
-                ),
-              );
-            },
+                ],
+              ),
+            ),
           ),
         );
       },
     );
   }
+}
+
+/// Las tres formas de cobrar, en una tarjeta azul. Al tocar una se explica en una hoja.
+class _FormasDeCobro extends StatelessWidget {
+  const _FormasDeCobro();
+
+  static const _formas = [
+    (
+      Icons.qr_code_2_rounded,
+      'QR en mostrador',
+      'Eliges productos o un monto y el cliente escanea el QR CoDi con la app de su banco. '
+          'La pantalla cambia sola a PAGADO cuando llega el pago.',
+    ),
+    (
+      Icons.send_to_mobile_rounded,
+      'Liga por WhatsApp',
+      'Para pedidos a distancia: generas una liga de pago y la compartes por WhatsApp o donde quieras. '
+          'El cliente paga con CoDi o con tarjeta.',
+    ),
+    (
+      Icons.smart_toy_outlined,
+      'Agente',
+      'Un agente de IA conectado por MCP consulta tu catálogo, cotiza y genera el cobro por ti; '
+          'el dinero llega igual a tu cuenta.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+      decoration: BoxDecoration(color: Colores.marca, borderRadius: BorderRadius.circular(20)),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < _formas.length; i++) ...[
+              if (i > 0) const _LineaPunteada(),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _explicar(context, _formas[i]),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        Icon(_formas[i].$1, color: Colors.white, size: 34),
+                        const SizedBox(height: 6),
+                        Text(
+                          _formas[i].$2,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _explicar(BuildContext context, (IconData, String, String) f) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder:
+          (_) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(f.$1, color: Colores.marca, size: 30),
+                      const SizedBox(width: 10),
+                      Text(f.$2, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colores.marca)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(f.$3, style: const TextStyle(fontSize: 16)),
+                ],
+              ),
+            ),
+          ),
+    );
+  }
+}
+
+/// Separador vertical punteado, como en una libreta.
+class _LineaPunteada extends StatelessWidget {
+  const _LineaPunteada();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 2, child: CustomPaint(painter: _Punteado()));
+}
+
+class _Punteado extends CustomPainter {
+  const _Punteado();
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Paint()
+      ..color = Colors.white54
+      ..strokeWidth = 1.5;
+    for (var y = 0.0; y < s.height; y += 8) {
+      canvas.drawLine(Offset(s.width / 2, y), Offset(s.width / 2, y + 4 > s.height ? s.height : y + 4), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Punteado o) => false;
 }
 
 class _TarjetaNegocio extends StatelessWidget {
@@ -203,7 +359,7 @@ class ChipModo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (texto, fondo, tinta) = switch (modo) {
-      ModoCobro.real => ('Cobro real', const Color(0xFFDDF5EA), Colores.marcaOscuro),
+      ModoCobro.real => ('Cobro real', const Color(0xFFE3EEDF), const Color(0xFF2E6B3A)),
       ModoCobro.simulado => ('Simulado', const Color(0xFFFFF1D6), const Color(0xFF8A5A00)),
       ModoCobro.soloCotizacion => ('Solo cotiza', const Color(0xFFECEAE6), Colores.apagado),
     };
@@ -420,7 +576,7 @@ class _Error extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off_rounded, size: 64, color: Colores.apagado),
+          const Mascota(pose: Pose.preocupada, alto: 90),
           const SizedBox(height: 12),
           Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
           const SizedBox(height: 16),
