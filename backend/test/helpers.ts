@@ -15,7 +15,7 @@ export interface Entrega {
 
 /** App en memoria con reloj controlable. El mock entrega sus webhooks vía app.inject. */
 export function crearEntorno(
-  opts: { proveedor?: PaymentProvider; perderWebhooks?: boolean; config?: { MAX_COBRO?: string; COBROS_ACTIVOS?: '0' | '1' };
+  opts: { proveedor?: PaymentProvider; perderWebhooks?: boolean; config?: { MAX_COBRO?: string; COBROS_ACTIVOS?: '0' | '1'; PROTEGIDOS?: string };
     lectorMenu?: LectorMenu | null;
   } = {},
 ) {

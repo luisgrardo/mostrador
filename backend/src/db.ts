@@ -64,6 +64,16 @@ function migrar(db: Db): void {
   if (version < 4) migrarV4(db);
   if (version < 5) migrarV5(db);
   if (version < 6) migrarV6(db);
+  if (version < 7) migrarV7(db);
+}
+
+/** v7: eliminar negocios y operadores sin borrar su historial (los cobros pasados se conservan). */
+function migrarV7(db: Db): void {
+  db.transaction(() => {
+    db.exec('ALTER TABLE negocios ADD COLUMN eliminado_en INTEGER');
+    db.exec('ALTER TABLE operadores ADD COLUMN eliminado_en INTEGER');
+    db.pragma('user_version = 7');
+  })();
 }
 
 /** v6: categoría opcional del producto (los productos existentes quedan sin categoría). */

@@ -108,7 +108,7 @@ describe('migración v2', () => {
     v1.close();
 
     const db = abrirDb(ruta);
-    expect(db.pragma('user_version', { simple: true })).toBe(6);
+    expect(db.pragma('user_version', { simple: true })).toBe(7);
     const fila = db.prepare('SELECT * FROM charges WHERE id = ?').get('cob_viejo') as any;
     expect(fila.amount_cents).toBe(16000);
     expect(fila.negocio_id).toBeNull();

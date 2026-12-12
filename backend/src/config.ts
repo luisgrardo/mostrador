@@ -27,6 +27,8 @@ const esquema = z
     // Lectura de fotos de menú con Claude. Sin llave: solo con PROVIDER=mock se usa el lector de prueba.
     ANTHROPIC_API_KEY: z.string().optional().default(''),
     MENU_IA_MODELO: z.string().optional().default('claude-opus-5-5'),
+    // Ids de negocios y operadores de la demo que no se pueden eliminar ni desactivar, separados por coma.
+    PROTEGIDOS: z.string().optional().default(''),
   })
   .superRefine((c, ctx) => {
     if (c.MAX_COBRO && !/^(0|[1-9]\d{0,6})(\.\d{1,2})?$/.test(c.MAX_COBRO.trim())) {

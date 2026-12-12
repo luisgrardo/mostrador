@@ -26,6 +26,7 @@ export interface Dependencias {
     MAX_COBRO?: string;
     COBROS_ACTIVOS?: '0' | '1';
     PUBLIC_URL?: string;
+    PROTEGIDOS?: string;
   };
   db: Db;
   /** Recibe el logger de Fastify para que el cliente de pey registre requestIds. */
@@ -104,6 +105,9 @@ const esquemaOperador = z.object({
   nombre: z.string().trim().min(1, 'nombre es obligatorio').max(60),
   negocios: z.array(z.string()).max(50),
 });
+const esquemaEditarOperador = esquemaOperador.partial().refine((e) => e.nombre !== undefined || e.negocios !== undefined, {
+  message: 'Manda nombre o negocios para editar el operador.',
+});
 
 const ADMIN: Principal = { rol: 'admin', nombre: 'Administrador' };
 
@@ -136,7 +140,19 @@ export function construirApp(d: Dependencias) {
     d.ahora,
   );
   const webhooks = new ProcesadorWebhooks(d.config.PEY_WEBHOOK_SECRET, d.db, cobros, app.log);
-  const negocios = new ServicioNegocios(d.db, proveedor, cobros, { vigenciaCotizacionSegundos: 600 }, d.ahora);
+  const negocios = new ServicioNegocios(
+    d.db,
+    proveedor,
+    cobros,
+    {
+      vigenciaCotizacionSegundos: 600,
+      protegidos: (d.config.PROTEGIDOS ?? '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    },
+    d.ahora,
+  );
   const resumen = new ServicioResumen(d.db, d.ahora);
   const tokenEsperado = hash(d.config.MOSTRADOR_TOKEN);
 
@@ -260,6 +276,12 @@ export function construirApp(d: Dependencias) {
     return negocios.actualizar(req.params.id, esquemaActualizarNegocio.parse(req.body ?? {}));
   });
 
+  // Elimina el negocio: deja de aparecer en la app, el MCP y los operadores. Los cobros pasados se conservan.
+  app.delete<{ Params: { id: string } }>('/negocios/:id', async (req) => {
+    soloAdmin(req);
+    return negocios.eliminar(req.params.id);
+  });
+
   app.put<{ Params: { id: string } }>('/negocios/:id/productos', async (req) => {
     soloAdmin(req);
     const { productos } = z.object({ productos: z.array(esquemaProducto).max(100) }).parse(req.body ?? {});
@@ -331,9 +353,16 @@ export function construirApp(d: Dependencias) {
     return reply.status(201).send(negocios.crearOperador(esquemaOperador.parse(req.body ?? {})));
   });
 
+  // Cambia nombre y negocios del operador; su token sigue siendo el mismo (el agente no se reconfigura).
+  app.patch<{ Params: { id: string } }>('/operadores/:id', async (req) => {
+    soloAdmin(req);
+    return negocios.editarOperador(req.params.id, esquemaEditarOperador.parse(req.body ?? {}));
+  });
+
+  // Elimina: revoca el token y lo quita de la lista. Sus cobros pasados se conservan en el historial.
   app.delete<{ Params: { id: string } }>('/operadores/:id', async (req) => {
     soloAdmin(req);
-    return negocios.desactivarOperador(req.params.id);
+    return negocios.eliminarOperador(req.params.id);
   });
 
   // Páginas a las que pey regresa al cliente tras la liga de pago. No marcan nada como pagado:

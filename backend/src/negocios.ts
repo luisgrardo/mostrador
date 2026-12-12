@@ -47,6 +47,8 @@ export interface Negocio {
     verificadoEn: string | null;
   };
   activo: boolean;
+  /** Parte de la demo: se puede editar pero no eliminar ni desactivar. */
+  protegido: boolean;
   productos: Producto[];
   creadoEn: string;
   actualizadoEn: string;
@@ -86,6 +88,8 @@ export interface Operador {
   nombre: string;
   activo: boolean;
   negocios: string[];
+  /** Parte de la demo: se puede editar pero no eliminar. */
+  protegido: boolean;
   creadoEn: string;
 }
 
@@ -167,7 +171,7 @@ export class ServicioNegocios {
     private readonly db: Db,
     private readonly proveedor: PaymentProvider,
     private readonly cobros: ServicioCobros,
-    private readonly opciones: { vigenciaCotizacionSegundos: number } = { vigenciaCotizacionSegundos: 600 },
+    private readonly opciones: { vigenciaCotizacionSegundos: number; protegidos?: string[] } = { vigenciaCotizacionSegundos: 600 },
     private readonly ahora: () => number = Date.now,
   ) {}
 
@@ -221,18 +225,36 @@ export class ServicioNegocios {
         verificadoEn: iso(f.destino_verificado_en),
       },
       activo: !!f.activo,
+      protegido: this.esProtegido(f.id),
       productos,
       creadoEn: iso(f.created_at)!,
       actualizadoEn: iso(f.updated_at)!,
     };
   }
 
+  private esProtegido(id: string): boolean {
+    return this.opciones.protegidos?.includes(id) ?? false;
+  }
+
+  private exigirNoProtegido(id: string, que: string) {
+    if (this.esProtegido(id)) {
+      throw new ErrorMostrador(409, 'PROTEGIDO', `${que} es parte de la demo y no se puede eliminar ni desactivar; sí puedes editarlo.`);
+    }
+  }
+
+  /** Un negocio eliminado ya no existe para nadie (sus cobros pasados siguen en el historial). */
   private filaNegocio(id: string): FilaNegocio | undefined {
-    return this.db.prepare('SELECT * FROM negocios WHERE id = ?').get(id) as FilaNegocio | undefined;
+    return this.db.prepare('SELECT * FROM negocios WHERE id = ? AND eliminado_en IS NULL').get(id) as FilaNegocio | undefined;
+  }
+
+  private filaNegocioOFalla(id: string): FilaNegocio {
+    const n = this.filaNegocio(id);
+    if (!n) throw new ErrorMostrador(404, 'NEGOCIO_NO_ENCONTRADO', 'Ese negocio ya no existe.');
+    return n;
   }
 
   listar(p: Principal): Negocio[] {
-    const filas = this.db.prepare('SELECT * FROM negocios ORDER BY created_at').all() as FilaNegocio[];
+    const filas = this.db.prepare('SELECT * FROM negocios WHERE eliminado_en IS NULL ORDER BY created_at').all() as FilaNegocio[];
     return filas.filter((f) => this.puedeUsar(p, f.id) && (p.rol === 'admin' || f.activo)).map((f) => this.aNegocio(f, p));
   }
 
@@ -284,6 +306,7 @@ export class ServicioNegocios {
   async actualizar(nid: string, e: { nombre?: string; giro?: Giro; activo?: boolean; destino?: DestinoEntrada }): Promise<Negocio> {
     const f = this.filaNegocio(nid);
     if (!f) throw new ErrorMostrador(404, 'NEGOCIO_NO_ENCONTRADO', 'No existe ese negocio.');
+    if (e.activo === false) this.exigirNoProtegido(nid, f.nombre);
     const destino = e.destino ? await this.resolverDestino(e.destino) : undefined;
     this.db
       .prepare(
@@ -356,7 +379,8 @@ export class ServicioNegocios {
   // ---------- cotizar y confirmar ----------
 
   private aCotizacion(f: FilaCotizacion): Cotizacion {
-    const n = this.filaNegocio(f.negocio_id)!;
+    // Incluye eliminados: una cotización vieja se sigue pudiendo consultar.
+    const n = this.db.prepare('SELECT * FROM negocios WHERE id = ?').get(f.negocio_id) as FilaNegocio;
     return {
       id: f.id,
       negocioId: f.negocio_id,
@@ -483,7 +507,7 @@ export class ServicioNegocios {
     if (f.expires_at <= this.ahora()) {
       throw new ErrorMostrador(409, 'COTIZACION_VENCIDA', 'La cotización venció. Pide una nueva para usar los precios actuales.');
     }
-    const n = this.filaNegocio(f.negocio_id)!;
+    const n = this.filaNegocioOFalla(f.negocio_id);
     if (!n.activo) throw new ErrorMostrador(409, 'NEGOCIO_INACTIVO', `${n.nombre} está desactivado.`);
     if (n.destino_modo === 'ninguno') {
       throw new ErrorMostrador(
@@ -518,21 +542,36 @@ export class ServicioNegocios {
   // ---------- operadores ----------
 
   private aOperador(f: { id: string; nombre: string; activo: number; created_at: number }): Operador {
-    const negocios = (this.db.prepare('SELECT negocio_id FROM operador_negocios WHERE operador_id = ?').all(f.id) as { negocio_id: string }[]).map(
+    const negocios = (this.db
+        .prepare(
+          'SELECT o.negocio_id FROM operador_negocios o JOIN negocios n ON n.id = o.negocio_id WHERE o.operador_id = ? AND n.eliminado_en IS NULL',
+        ).all(f.id) as { negocio_id: string }[]).map(
       (x) => x.negocio_id,
     );
-    return { id: f.id, nombre: f.nombre, activo: !!f.activo, negocios, creadoEn: iso(f.created_at)! };
+    return { id: f.id, nombre: f.nombre, activo: !!f.activo, negocios, protegido: this.esProtegido(f.id), creadoEn: iso(f.created_at)! };
   }
 
   listarOperadores(): Operador[] {
-    return (this.db.prepare('SELECT * FROM operadores ORDER BY created_at').all() as any[]).map((f) => this.aOperador(f));
+    return (this.db.prepare('SELECT * FROM operadores WHERE eliminado_en IS NULL ORDER BY created_at').all() as any[]).map((f) =>
+      this.aOperador(f),
+    );
+  }
+
+  private filaOperador(oid: string): any {
+    const f = this.db.prepare('SELECT * FROM operadores WHERE id = ? AND eliminado_en IS NULL').get(oid);
+    if (!f) throw new ErrorMostrador(404, 'OPERADOR_NO_ENCONTRADO', 'No existe ese operador.');
+    return f;
+  }
+
+  private exigirNegocios(ids: string[]) {
+    for (const nid of ids) {
+      if (!this.filaNegocio(nid)) throw new ErrorMostrador(404, 'NEGOCIO_NO_ENCONTRADO', `No existe el negocio ${nid}.`);
+    }
   }
 
   /** Devuelve el token una sola vez: solo se guarda su hash. */
   crearOperador(e: { nombre: string; negocios: string[] }): { operador: Operador; token: string } {
-    for (const nid of e.negocios) {
-      if (!this.filaNegocio(nid)) throw new ErrorMostrador(404, 'NEGOCIO_NO_ENCONTRADO', `No existe el negocio ${nid}.`);
-    }
+    this.exigirNegocios(e.negocios);
     const token = `op_${randomBytes(24).toString('hex')}`;
     const oid = id('opr');
     this.db.transaction(() => {
@@ -546,10 +585,35 @@ export class ServicioNegocios {
     return { operador: this.aOperador(f), token };
   }
 
-  desactivarOperador(oid: string): Operador {
-    const r = this.db.prepare('UPDATE operadores SET activo = 0 WHERE id = ?').run(oid);
-    if (!r.changes) throw new ErrorMostrador(404, 'OPERADOR_NO_ENCONTRADO', 'No existe ese operador.');
-    return this.aOperador(this.db.prepare('SELECT * FROM operadores WHERE id = ?').get(oid) as any);
+  /** Cambia nombre y negocios; el token no cambia. */
+  editarOperador(oid: string, e: { nombre?: string; negocios?: string[] }): Operador {
+    this.filaOperador(oid);
+    if (e.negocios) this.exigirNegocios(e.negocios);
+    this.db.transaction(() => {
+      if (e.nombre !== undefined) this.db.prepare('UPDATE operadores SET nombre = ? WHERE id = ?').run(e.nombre.trim(), oid);
+      if (e.negocios) {
+        this.db.prepare('DELETE FROM operador_negocios WHERE operador_id = ?').run(oid);
+        const ins = this.db.prepare('INSERT OR IGNORE INTO operador_negocios (operador_id, negocio_id) VALUES (?, ?)');
+        for (const nid of e.negocios) ins.run(oid, nid);
+      }
+    })();
+    return this.aOperador(this.filaOperador(oid));
+  }
+
+  /** Revoca el token y lo quita de la lista; el historial de sus cobros se conserva. */
+  eliminarOperador(oid: string): { eliminado: true; id: string } {
+    const f = this.filaOperador(oid);
+    this.exigirNoProtegido(oid, f.nombre);
+    this.db.prepare('UPDATE operadores SET activo = 0, eliminado_en = ? WHERE id = ?').run(this.ahora(), oid);
+    return { eliminado: true, id: oid };
+  }
+
+  /** Deja de existir para la app, el MCP y los operadores; los cobros pasados y pendientes siguen su curso. */
+  eliminar(nid: string): { eliminado: true; id: string } {
+    const f = this.filaNegocioOFalla(nid);
+    this.exigirNoProtegido(nid, f.nombre);
+    this.db.prepare('UPDATE negocios SET activo = 0, eliminado_en = ?, updated_at = ? WHERE id = ?').run(this.ahora(), this.ahora(), nid);
+    return { eliminado: true, id: nid };
   }
 
   /** Operador activo dueño de ese token, o null. */
