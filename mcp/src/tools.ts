@@ -78,7 +78,7 @@ function textoParaCompartir(c: Cobro): string {
 
 export function crearServidorMcp(backend: ClienteBackend): McpServer {
   const server = new McpServer(
-    { name: 'mostrador', version: '0.5.0' },
+    { name: 'mostrador', version: '0.6.0' },
     {
       instructions:
         'Mostrador cobra con CoDi (pagos SPEI desde la app del banco) a través del API de pey, para los negocios que ' +
@@ -104,8 +104,10 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
     {
       title: 'Listar negocios',
       description:
-        'Lista los negocios en los que puedes cobrar, con su catálogo (id, nombre y precio de cada producto) y si cobran de ' +
-        'verdad, en modo simulado o solo cotizan. Llámalo al empezar para conocer los ids que pide cotizar.',
+        'Lista los negocios en los que este agente tiene permiso de cobrar, con su catálogo (id, nombre y precio de cada ' +
+        'producto) y si cobran de verdad, en modo simulado o solo cotizan. Llámalo al empezar para conocer los ids que pide ' +
+        'cotizar. Son solo los negocios que el dueño le asignó a este agente: el comercio puede tener otros que no ves; ' +
+        'no digas que no existen.',
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -114,8 +116,9 @@ export function crearServidorMcp(backend: ClienteBackend): McpServer {
         const negocios = await backend.listarNegocios();
         const texto =
           negocios.length === 0
-            ? 'No tienes negocios configurados. El dueño los da de alta desde la app de Mostrador.'
-            : negocios
+            ? 'Este agente no tiene negocios asignados. El dueño se los asigna desde la app de Mostrador, en «Quién puede cobrar».'
+            : 'Negocios donde este agente puede cobrar (el dueño puede tener otros que no le asignó):\n' +
+              negocios
                 .map(
                   (n) =>
                     `${n.nombre} (id ${n.id}) — ${MODO[n.cobro] ?? n.cobro}\n` +

@@ -163,6 +163,8 @@ describe('herramientas MCP', () => {
     expect(texto(r)).toContain('Boleto general: $80.00 (productoId prd_boleto)');
     expect(texto(r)).toContain('SIMULADO');
     expect(r.structuredContent.negocios[0]).toMatchObject({ id: 'neg_1', cobro: 'simulado' });
+    // Deja claro que son los negocios asignados, no todos los del comercio.
+    expect(texto(r)).toContain('Negocios donde este agente puede cobrar');
   });
 
   it('listar_negocios muestra la categoría; los productos sin categoría salen igual', async () => {
