@@ -227,6 +227,8 @@ class Negocio {
   final String destinoDescripcion;
   final String? bankAccountId;
   final bool activo;
+  /// Parte de la demo: se edita pero no se elimina ni se desactiva.
+  final bool protegido;
   final List<ProductoNegocio> productos;
 
   const Negocio({
@@ -238,6 +240,7 @@ class Negocio {
     required this.destinoDescripcion,
     this.bankAccountId,
     required this.activo,
+    this.protegido = false,
     required this.productos,
   });
 
@@ -254,6 +257,7 @@ class Negocio {
       destinoDescripcion: (d['descripcion'] as String?) ?? '',
       bankAccountId: d['bankAccountId'] as String?,
       activo: (j['activo'] as bool?) ?? true,
+      protegido: (j['protegido'] as bool?) ?? false,
       productos: (j['productos'] as List).map((p) => ProductoNegocio.fromJson(p as Map<String, dynamic>)).toList(),
     );
   }
@@ -316,13 +320,17 @@ class Operador {
   final String nombre;
   final bool activo;
   final List<String> negocios;
-  const Operador({required this.id, required this.nombre, required this.activo, required this.negocios});
+  /// Parte de la demo: se edita pero no se elimina.
+  final bool protegido;
+  const Operador(
+      {required this.id, required this.nombre, required this.activo, required this.negocios, this.protegido = false});
 
   factory Operador.fromJson(Map<String, dynamic> j) => Operador(
         id: j['id'] as String,
         nombre: j['nombre'] as String,
         activo: j['activo'] as bool,
         negocios: (j['negocios'] as List).cast<String>(),
+        protegido: (j['protegido'] as bool?) ?? false,
       );
 }
 

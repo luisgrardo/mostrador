@@ -172,7 +172,18 @@ class MostradorApi {
     return (operador: Operador.fromJson(j['operador'] as Map<String, dynamic>), token: j['token'] as String);
   }
 
-  Future<void> desactivarOperador(String id) => _llamar('DELETE', '/operadores/${Uri.encodeComponent(id)}');
+  /// Cambia nombre y negocios; el token del operador no cambia.
+  Future<Operador> editarOperador(String id, {String? nombre, List<String>? negocios}) async =>
+      Operador.fromJson(await _llamar('PATCH', '/operadores/${Uri.encodeComponent(id)}', cuerpo: {
+        if (nombre != null) 'nombre': nombre,
+        if (negocios != null) 'negocios': negocios,
+      }));
+
+  /// Revoca su token y lo quita de la lista; sus cobros pasados se conservan.
+  Future<void> eliminarOperador(String id) => _llamar('DELETE', '/operadores/${Uri.encodeComponent(id)}');
+
+  /// El negocio deja de aparecer en la app, el MCP y los operadores; sus cobros pasados se conservan.
+  Future<void> eliminarNegocio(String id) => _llamar('DELETE', '/negocios/${Uri.encodeComponent(id)}');
 
   /// Solo backend en modo mock: simula que el cliente pagó.
   Future<void> simularPago(String id) => _llamar('POST', '/dev/mock/pay/${Uri.encodeComponent(id)}');

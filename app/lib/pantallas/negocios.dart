@@ -574,9 +574,13 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
             const SizedBox(height: 8),
             SwitchListTile(
               value: _activo,
-              onChanged: (v) => setState(() => _activo = v),
+              onChanged: widget.negocio!.protegido ? null : (v) => setState(() => _activo = v),
               title: const Text('Activo'),
-              subtitle: const Text('Un negocio desactivado no cotiza ni cobra.'),
+              subtitle: Text(
+                widget.negocio!.protegido
+                    ? 'Es parte de la demo: siempre queda activo.'
+                    : 'Un negocio desactivado no cotiza ni cobra.',
+              ),
               contentPadding: EdgeInsets.zero,
             ),
           ],
@@ -591,9 +595,53 @@ class _PantallaEditarNegocioState extends State<PantallaEditarNegocio> {
                     )
                     : const Text('Guardar'),
           ),
+          if (!_nuevo && !widget.negocio!.protegido) ...[
+            const SizedBox(height: 12),
+            TextButton.icon(
+              key: const ValueKey('eliminarNegocio'),
+              style: TextButton.styleFrom(foregroundColor: Colores.error),
+              onPressed: _guardando ? null : _eliminar,
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: const Text('Eliminar negocio'),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Future<void> _eliminar() async {
+    final n = widget.negocio!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder:
+          (_) => AlertDialog(
+            title: Text('¿Eliminar ${n.nombre}?'),
+            content: const Text(
+              'Deja de aparecer en la app, en el agente y para los operadores. '
+              'Sus cobros pasados se conservan en el historial. No se puede deshacer.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No')),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colores.error),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Eliminar'),
+              ),
+            ],
+          ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _guardando = true);
+    try {
+      await TiendaScope.leer(context).api.eliminarNegocio(n.id);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _guardando = false);
+        _aviso(e.mensaje);
+      }
+    }
   }
 }
 
@@ -666,21 +714,50 @@ class _PantallaOperadoresState extends State<PantallaOperadores> {
     }
   }
 
-  Future<void> _desactivar(Operador o) async {
+  Future<void> _editar(Operador o, List<Negocio> negocios) async {
+    final api = TiendaScope.leer(context).api;
+    final r = await showDialog<(String, List<String>)>(
+      context: context,
+      builder: (_) => _DialogoOperador(negocios, operador: o),
+    );
+    if (r == null || !mounted) return;
+    try {
+      await api.editarOperador(o.id, nombre: r.$1, negocios: r.$2);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('${r.$1} actualizado. Su token sigue siendo el mismo.')));
+      _recargar();
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.mensaje)));
+    }
+  }
+
+  Future<void> _eliminar(Operador o) async {
     final ok = await showDialog<bool>(
       context: context,
       builder:
           (_) => AlertDialog(
-            title: Text('¿Quitar acceso a ${o.nombre}?'),
-            content: const Text('Su token deja de funcionar de inmediato, también en el agente de IA.'),
+            title: Text('¿Eliminar a ${o.nombre}?'),
+            content: const Text(
+              'Su token deja de funcionar de inmediato, también en un agente de IA. Sus cobros pasados se conservan.',
+            ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No')),
-              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Quitar acceso')),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colores.error),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Eliminar'),
+              ),
             ],
           ),
     );
     if (ok != true || !mounted) return;
-    await TiendaScope.leer(context).api.desactivarOperador(o.id);
+    try {
+      await TiendaScope.leer(context).api.eliminarOperador(o.id);
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.mensaje)));
+    }
     _recargar();
   }
 
@@ -710,7 +787,8 @@ class _PantallaOperadoresState extends State<PantallaOperadores> {
                     children: [
                       const Text(
                         'Cada operador tiene su propio token y solo cobra en sus negocios: no cambia precios ni cuentas. '
-                        'Úsalo también para conectar un agente de IA (MCP).',
+                        'Úsalo también para conectar un agente de IA (MCP). Toca un operador para cambiar sus negocios; '
+                        'su token sigue siendo el mismo. Los que tienen candado son de la demo y no se eliminan.',
                         style: TextStyle(fontSize: 15, color: Colores.apagado),
                       ),
                       const SizedBox(height: 12),
@@ -718,7 +796,18 @@ class _PantallaOperadoresState extends State<PantallaOperadores> {
                         Card(
                           margin: const EdgeInsets.only(bottom: 10),
                           child: ListTile(
-                            title: Text(o.nombre, style: const TextStyle(fontWeight: FontWeight.w800)),
+                            onTap: o.activo ? () => _editar(o, snap.data!.$2) : null,
+                            title: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(o.nombre, style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                                if (o.protegido) ...[
+                                  const SizedBox(width: 8),
+                                  const Icon(Icons.lock_outline_rounded, size: 16, color: Colores.apagado),
+                                ],
+                              ],
+                            ),
                             subtitle: Text(
                               o.activo
                                   ? (snap.data!.$2
@@ -729,13 +818,13 @@ class _PantallaOperadoresState extends State<PantallaOperadores> {
                                   : 'Sin acceso',
                             ),
                             trailing:
-                                o.activo
-                                    ? IconButton(
-                                      tooltip: 'Quitar acceso',
-                                      icon: const Icon(Icons.person_off_outlined),
-                                      onPressed: () => _desactivar(o),
-                                    )
-                                    : null,
+                                o.protegido
+                                    ? null
+                                    : IconButton(
+                                      tooltip: 'Eliminar operador',
+                                      icon: const Icon(Icons.delete_outline_rounded),
+                                      onPressed: () => _eliminar(o),
+                                    ),
                           ),
                         ),
                     ],
@@ -752,14 +841,16 @@ extension on String {
 
 class _DialogoOperador extends StatefulWidget {
   final List<Negocio> negocios;
-  const _DialogoOperador(this.negocios);
+  /// Con operador, el diálogo edita nombre y negocios en lugar de crear.
+  final Operador? operador;
+  const _DialogoOperador(this.negocios, {this.operador});
   @override
   State<_DialogoOperador> createState() => _DialogoOperadorState();
 }
 
 class _DialogoOperadorState extends State<_DialogoOperador> {
-  final _nombre = TextEditingController();
-  final _elegidos = <String>{};
+  late final _nombre = TextEditingController(text: widget.operador?.nombre ?? '');
+  late final _elegidos = <String>{...?widget.operador?.negocios};
 
   @override
   void dispose() {
@@ -770,7 +861,7 @@ class _DialogoOperadorState extends State<_DialogoOperador> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Nuevo operador'),
+      title: Text(widget.operador == null ? 'Nuevo operador' : 'Editar operador'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -799,7 +890,7 @@ class _DialogoOperadorState extends State<_DialogoOperador> {
             if (_nombre.text.trim().isEmpty) return;
             Navigator.pop(context, (_nombre.text.trim(), _elegidos.toList()));
           },
-          child: const Text('Crear'),
+          child: Text(widget.operador == null ? 'Crear' : 'Guardar'),
         ),
       ],
     );
