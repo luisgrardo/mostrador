@@ -20,6 +20,8 @@ primary_region = "dfw" # Dallas: la región más cercana a México que ofrece Fl
   MAX_COBRO = ""
   # "0" pausa los cobros nuevos sin afectar webhooks ni consultas.
   COBROS_ACTIVOS = "1"
+  # Demo: no se pueden eliminar ni desactivar (sí editar). Operador de prueba, Agente Claude, Prueba, Taquilla.
+  PROTEGIDOS = "opr_mxfj2zh2a58aa7e7d2,opr_mxi5tyjk20e62b9b7e,neg_mxfj2ze05a972b4c0f,neg_mxfknqaq57e3b975b1"
   # PUBLIC_URL se define al desplegar: https://<app>.fly.dev
   # Secretos (NO aquí): fly secrets set PEY_API_KEY=... PEY_WEBHOOK_SECRET=... MOSTRADOR_TOKEN=...
 
