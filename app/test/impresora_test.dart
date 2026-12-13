@@ -101,7 +101,7 @@ void main() {
       mensajero.setMockMethodCallHandler(canal, (_) async => throw PlatformException(code: 'SIN_IMPRESORA'));
       expect(
         () => Impresora.imprimir(Uint8List(1)),
-        throwsA(isA<ErrorImpresora>().having((e) => e.mensaje, 'mensaje', contains('OTG'))),
+        throwsA(isA<ErrorImpresora>().having((e) => e.mensaje, 'mensaje', contains('Ajustes'))),
       );
     });
   });

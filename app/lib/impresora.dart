@@ -101,7 +101,7 @@ class Impresora {
       await canal.invokeMethod<void>('imprimir', {'bytes': bytes});
     } on PlatformException catch (e) {
       throw ErrorImpresora(switch (e.code) {
-        'SIN_IMPRESORA' => 'No encuentro la impresora. Conéctala al celular con un cable OTG.',
+        'SIN_IMPRESORA' => 'No hay impresora configurada. En Ajustes → Impresora de tickets escribe la IP de la impresora de red, o conéctala por USB con un cable OTG.',
         'SIN_PERMISO' => 'Android no dio permiso para usar la impresora. Vuelve a intentarlo y acepta el aviso.',
         _ => 'No se pudo imprimir: ${e.message ?? e.code}',
       });
