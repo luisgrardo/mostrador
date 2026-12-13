@@ -600,6 +600,15 @@ export class ServicioNegocios {
     return this.aOperador(this.filaOperador(oid));
   }
 
+  /** Token nuevo para el mismo operador; se devuelve una sola vez y el anterior deja de funcionar. */
+  regenerarToken(oid: string): { operador: Operador; token: string } {
+    const f = this.filaOperador(oid);
+    if (!f.activo) throw new ErrorMostrador(409, 'OPERADOR_INACTIVO', `${f.nombre} no tiene acceso; crea un operador nuevo.`);
+    const token = `op_${randomBytes(24).toString('hex')}`;
+    this.db.prepare('UPDATE operadores SET token_hash = ? WHERE id = ?').run(hashToken(token), oid);
+    return { operador: this.aOperador(this.filaOperador(oid)), token };
+  }
+
   /** Revoca el token y lo quita de la lista; el historial de sus cobros se conserva. */
   eliminarOperador(oid: string): { eliminado: true; id: string } {
     const f = this.filaOperador(oid);

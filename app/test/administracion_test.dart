@@ -52,6 +52,10 @@ void main() {
             'protegido': true,
           },
           ('DELETE', _) => {'eliminado': true},
+          ('POST', '/operadores/opr_agente/token') => {
+            'operador': {'id': 'opr_agente', 'nombre': 'Agente Claude', 'activo': true, 'negocios': ['neg_pizza'], 'protegido': true},
+            'token': 'op_nuevo123',
+          },
           _ => <String, dynamic>{},
         };
         return http.Response(jsonEncode(json), 200, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -81,15 +85,35 @@ void main() {
       expect(find.textContaining('Su token sigue siendo el mismo'), findsOneWidget);
     });
 
-    testWidgets('el protegido no tiene botón de eliminar; el otro sí y pide confirmación', (tester) async {
+    testWidgets('el protegido no tiene eliminar; el otro sí y pide confirmación', (tester) async {
       await montar(tester, const PantallaOperadores());
-      expect(find.byTooltip('Eliminar operador'), findsOneWidget);
-      await tester.tap(find.byTooltip('Eliminar operador'));
+      await tester.tap(find.byTooltip('Opciones de Agente Claude'));
+      await tester.pumpAndSettle();
+      expect(find.text('Regenerar token'), findsOneWidget);
+      expect(find.text('Eliminar operador'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Opciones de Luis'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eliminar operador'));
       await tester.pumpAndSettle();
       expect(find.text('¿Eliminar a Luis?'), findsOneWidget);
       await tester.tap(find.text('Eliminar'));
       await tester.pumpAndSettle();
       expect(llamadas.where((l) => l.$1 == 'DELETE').single.$2, '/operadores/opr_luis');
+    });
+
+    testWidgets('regenerar token muestra el token nuevo una sola vez', (tester) async {
+      await montar(tester, const PantallaOperadores());
+      await tester.tap(find.byTooltip('Opciones de Agente Claude'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Regenerar token'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Nuevo token para Agente Claude?'), findsOneWidget);
+      await tester.tap(find.text('Regenerar'));
+      await tester.pumpAndSettle();
+      expect(llamadas.any((l) => l.$1 == 'POST' && l.$2 == '/operadores/opr_agente/token'), isTrue);
+      expect(find.textContaining('op_nuevo123'), findsWidgets);
     });
   });
 

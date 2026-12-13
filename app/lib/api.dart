@@ -179,6 +179,12 @@ class MostradorApi {
         if (negocios != null) 'negocios': negocios,
       }));
 
+  /// Token nuevo para el mismo operador (se muestra una sola vez); el anterior deja de servir.
+  Future<({Operador operador, String token})> regenerarToken(String id) async {
+    final j = await _llamar('POST', '/operadores/${Uri.encodeComponent(id)}/token');
+    return (operador: Operador.fromJson(j['operador'] as Map<String, dynamic>), token: j['token'] as String);
+  }
+
   /// Revoca su token y lo quita de la lista; sus cobros pasados se conservan.
   Future<void> eliminarOperador(String id) => _llamar('DELETE', '/operadores/${Uri.encodeComponent(id)}');
 

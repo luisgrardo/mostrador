@@ -108,3 +108,29 @@ describe('eliminar negocios', () => {
     expect(r.body).toMatchObject({ nombre: 'Prueba demo', protegido: true, activo: true });
   });
 });
+
+describe('regenerar token', () => {
+  it('da un token nuevo al mismo operador; el anterior deja de servir y conserva negocios y protección', async () => {
+    const t = entorno();
+    const a = await t.negocio('Taquilla');
+    const op = (await t.pedir('POST', '/operadores', { nombre: 'Agente Claude', negocios: [] })).body;
+    t.db.prepare("UPDATE operadores SET id = 'opr_demo' WHERE id = ?").run(op.operador.id);
+    await t.pedir('PATCH', '/operadores/opr_demo', { negocios: [a.id] });
+
+    const r = await t.pedir('POST', '/operadores/opr_demo/token');
+    expect(r.status).toBe(200);
+    expect(r.body.token).toMatch(/^op_[0-9a-f]{48}$/);
+    expect(r.body.token).not.toBe(op.token);
+    expect(r.body.operador).toMatchObject({ id: 'opr_demo', negocios: [a.id], protegido: true });
+    expect((await t.pedir('GET', '/negocios', undefined, { authorization: `Bearer ${op.token}` })).status).toBe(401);
+    const nuevo = await t.pedir('GET', '/negocios', undefined, { authorization: `Bearer ${r.body.token}` });
+    expect(nuevo.body.negocios.map((n: any) => n.nombre)).toEqual(['Taquilla']);
+  });
+
+  it('solo el dueño; operador inexistente da 404', async () => {
+    const t = entorno();
+    const op = (await t.pedir('POST', '/operadores', { nombre: 'Caja', negocios: [] })).body;
+    expect((await t.pedir('POST', `/operadores/${op.operador.id}/token`, undefined, { authorization: `Bearer ${op.token}` })).status).toBe(403);
+    expect((await t.pedir('POST', '/operadores/opr_no/token')).status).toBe(404);
+  });
+});

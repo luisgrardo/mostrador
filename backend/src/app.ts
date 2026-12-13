@@ -359,6 +359,12 @@ export function construirApp(d: Dependencias) {
     return negocios.editarOperador(req.params.id, esquemaEditarOperador.parse(req.body ?? {}));
   });
 
+  // Nuevo token para el mismo operador (mismo id, negocios y protección); el anterior deja de servir.
+  app.post<{ Params: { id: string } }>('/operadores/:id/token', async (req) => {
+    soloAdmin(req);
+    return negocios.regenerarToken(req.params.id);
+  });
+
   // Elimina: revoca el token y lo quita de la lista. Sus cobros pasados se conservan en el historial.
   app.delete<{ Params: { id: string } }>('/operadores/:id', async (req) => {
     soloAdmin(req);

@@ -733,6 +733,32 @@ class _PantallaOperadoresState extends State<PantallaOperadores> {
     }
   }
 
+  Future<void> _regenerar(Operador o) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder:
+          (_) => AlertDialog(
+            title: Text('¿Nuevo token para ${o.nombre}?'),
+            content: const Text(
+              'El token actual deja de funcionar de inmediato. Conserva sus negocios. '
+              'Si es un agente de IA, tendrás que cargar el nuevo token en su servidor.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No')),
+              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Regenerar')),
+            ],
+          ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final r = await TiendaScope.leer(context).api.regenerarToken(o.id);
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (_) => _DialogoToken(r.operador.nombre, r.token));
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.mensaje)));
+    }
+  }
+
   Future<void> _eliminar(Operador o) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -817,14 +843,31 @@ class _PantallaOperadoresState extends State<PantallaOperadores> {
                                       .ifEmpty('Sin negocios'))
                                   : 'Sin acceso',
                             ),
-                            trailing:
-                                o.protegido
-                                    ? null
-                                    : IconButton(
-                                      tooltip: 'Eliminar operador',
-                                      icon: const Icon(Icons.delete_outline_rounded),
-                                      onPressed: () => _eliminar(o),
-                                    ),
+                            trailing: PopupMenuButton<String>(
+                              tooltip: 'Opciones de ${o.nombre}',
+                              onSelected: (v) => v == 'token' ? _regenerar(o) : _eliminar(o),
+                              itemBuilder:
+                                  (_) => [
+                                    if (o.activo)
+                                      const PopupMenuItem(
+                                        value: 'token',
+                                        child: ListTile(
+                                          leading: Icon(Icons.key_rounded),
+                                          title: Text('Regenerar token'),
+                                          contentPadding: EdgeInsets.zero,
+                                        ),
+                                      ),
+                                    if (!o.protegido)
+                                      const PopupMenuItem(
+                                        value: 'eliminar',
+                                        child: ListTile(
+                                          leading: Icon(Icons.delete_outline_rounded, color: Colores.error),
+                                          title: Text('Eliminar operador'),
+                                          contentPadding: EdgeInsets.zero,
+                                        ),
+                                      ),
+                                  ],
+                            ),
                           ),
                         ),
                     ],
