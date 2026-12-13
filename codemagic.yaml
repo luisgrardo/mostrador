@@ -1,0 +1,21 @@
+workflows:
+  ios-build:
+    name: Mostrador iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    working_directory: app
+    environment:
+      flutter: "3.44.8"
+      xcode: "26.5"
+      cocoapods: default
+    scripts:
+      - name: Instalar dependencias de Flutter
+        script: flutter pub get
+      - name: Ejecutar pruebas
+        script: flutter test --no-pub
+      - name: Compilar iOS sin firma
+        script: flutter build ios --release --no-codesign --no-pub
+      - name: Empaquetar la compilación
+        script: ditto -c -k --keepParent build/ios/iphoneos/Runner.app build/ios/mostrador-ios-unsigned.zip
+    artifacts:
+      - app/build/ios/mostrador-ios-unsigned.zip

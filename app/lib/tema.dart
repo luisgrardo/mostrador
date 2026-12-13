@@ -73,7 +73,7 @@ ThemeData temaMostrador() {
       highlightElevation: 0,
       shape: StadiumBorder(),
     ),
-    cardTheme: CardTheme(color: Colores.papel, elevation: 0, margin: EdgeInsets.zero, shape: borde),
+    cardTheme: CardThemeData(color: Colores.papel, elevation: 0, margin: EdgeInsets.zero, shape: borde),
     dividerTheme: const DividerThemeData(color: Color(0x331F4FA3)),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: Colores.papel,
