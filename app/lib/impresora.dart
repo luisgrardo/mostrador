@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -89,11 +90,13 @@ class ErrorImpresora implements Exception {
   String toString() => mensaje;
 }
 
-/// Manda bytes a la impresora térmica conectada por USB (OTG) al celular.
+/// Manda bytes a la impresora térmica: por red (TCP, RAW) o por USB (OTG) al celular.
 class Impresora {
   static const canal = MethodChannel('mx.mostrador/impresora');
 
-  static Future<void> imprimir(Uint8List bytes) async {
+  /// [red]: "IP:puerto" de una impresora de red (o el puente de la laptop); vacío usa USB.
+  static Future<void> imprimir(Uint8List bytes, {String red = ''}) async {
+    if (red.trim().isNotEmpty) return _porRed(bytes, red.trim());
     try {
       await canal.invokeMethod<void>('imprimir', {'bytes': bytes});
     } on PlatformException catch (e) {
@@ -104,6 +107,23 @@ class Impresora {
       });
     } on MissingPluginException {
       throw ErrorImpresora('Imprimir solo funciona en Android.');
+    }
+  }
+
+  static Future<void> _porRed(Uint8List bytes, String red) async {
+    final partes = red.split(':');
+    final host = partes.first;
+    final puerto = partes.length > 1 ? int.tryParse(partes[1]) : 9100;
+    if (host.isEmpty || puerto == null) throw ErrorImpresora('La impresora de red debe ser IP:puerto, por ejemplo 192.168.1.74:9101.');
+    Socket? s;
+    try {
+      s = await Socket.connect(host, puerto, timeout: const Duration(seconds: 5));
+      s.add(bytes);
+      await s.flush();
+    } on SocketException {
+      throw ErrorImpresora('No hay respuesta de la impresora en $host:$puerto. Revisa que esté encendida y en el mismo Wi-Fi.');
+    } finally {
+      await s?.close();
     }
   }
 }

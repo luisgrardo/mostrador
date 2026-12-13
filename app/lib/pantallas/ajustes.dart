@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../estado.dart';
+import '../impresora.dart';
 import '../main.dart';
 import '../tema.dart';
 import '../mascota.dart';
@@ -22,6 +23,8 @@ class PantallaAjustes extends StatefulWidget {
 class _PantallaAjustesState extends State<PantallaAjustes> {
   late final _url = TextEditingController(text: TiendaScope.leer(context).url);
   late final _token = TextEditingController(text: TiendaScope.leer(context).token);
+  late final _impresora = TextEditingController(text: TiendaScope.leer(context).impresoraRed);
+  bool _imprimiendo = false;
   bool _verToken = false;
   bool _probando = false;
   String? _resultado;
@@ -31,6 +34,7 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
   void dispose() {
     _url.dispose();
     _token.dispose();
+    _impresora.dispose();
     super.dispose();
   }
 
@@ -54,6 +58,29 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
       if (mounted) setState(() => _probando = false);
     }
     return _ok;
+  }
+
+  /// Guarda la impresora y manda un ticket de prueba con un QR que no cobra nada.
+  Future<void> _imprimirPrueba() async {
+    final tienda = TiendaScope.leer(context);
+    final mensajero = ScaffoldMessenger.of(context);
+    setState(() => _imprimiendo = true);
+    await tienda.guardarImpresoraRed(_impresora.text);
+    String aviso;
+    try {
+      await Impresora.imprimir(
+        TicketQr.construir(qr: 'Mostrador: prueba de impresora', monto: 'Prueba', negocio: 'Mostrador'),
+        red: tienda.impresoraRed,
+      );
+      aviso = 'Ticket de prueba impreso';
+    } on ErrorImpresora catch (e) {
+      aviso = e.mensaje;
+    }
+    if (!mounted) return;
+    setState(() => _imprimiendo = false);
+    mensajero
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(aviso)));
   }
 
   Future<void> _guardar() async {
@@ -139,6 +166,31 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
               ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
               : const Text('Guardar'),
         ),
+        if (!widget.primeraVez) ...[
+          const SizedBox(height: 32),
+          const Divider(),
+          const SizedBox(height: 12),
+          const Text('Impresora de tickets', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('impresoraRed'),
+            controller: _impresora,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'Impresora de red (IP:puerto)',
+              helperText: 'Ej. 192.168.1.74:9101 · vacío: impresora USB con cable OTG',
+            ),
+            onChanged: TiendaScope.leer(context).guardarImpresoraRed,
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('imprimirPrueba'),
+            onPressed: _imprimiendo ? null : _imprimirPrueba,
+            icon: const Icon(Icons.print_rounded),
+            label: Text(_imprimiendo ? 'Imprimiendo…' : 'Imprimir prueba'),
+          ),
+        ],
       ]),
     );
   }

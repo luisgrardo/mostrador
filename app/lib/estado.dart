@@ -35,6 +35,10 @@ class Tienda extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Impresora térmica de red ("IP:puerto"). Vacío: impresora USB conectada al celular.
+  String get impresoraRed => _prefs.getString('impresora_red') ?? '';
+  Future<void> guardarImpresoraRed(String v) => _prefs.setString('impresora_red', v.trim());
+
   /// Último negocio elegido en la pantalla de cobro.
   String? get negocioActual => _prefs.getString(_kNegocio);
   Future<void> elegirNegocio(String id) => _prefs.setString(_kNegocio, id);

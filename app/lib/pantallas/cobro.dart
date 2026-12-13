@@ -175,7 +175,7 @@ class _PantallaCobroState extends State<PantallaCobro> {
         negocio: widget.negocio,
         referencia: widget.referencia,
         etiquetaReferencia: widget.etiquetaReferencia,
-      ));
+      ), red: TiendaScope.leer(context).impresoraRed);
       _aviso('QR impreso');
     } on ErrorImpresora catch (e) {
       _aviso(e.mensaje);

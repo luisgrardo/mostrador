@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mostrador/impresora.dart';
@@ -68,6 +71,30 @@ void main() {
       });
       await Impresora.imprimir(Uint8List.fromList([1, 2, 3]));
       expect(recibidos, [1, 2, 3]);
+    });
+
+    test('por red manda los bytes tal cual a IP:puerto sin tocar el canal USB', () async {
+      mensajero.setMockMethodCallHandler(canal, (_) async => fail('no debe usar USB'));
+      final servidor = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final recibido = Completer<List<int>>();
+      servidor.listen((c) async {
+        final todo = <int>[];
+        await c.forEach(todo.addAll);
+        recibido.complete(todo);
+      });
+      await Impresora.imprimir(Uint8List.fromList([0x1B, 0x40, 65]), red: '127.0.0.1:${servidor.port}');
+      expect(await recibido.future.timeout(const Duration(seconds: 5)), [0x1B, 0x40, 65]);
+      await servidor.close();
+    });
+
+    test('por red: formato inválido o nadie escuchando dan mensajes claros', () async {
+      await expectLater(Impresora.imprimir(Uint8List(1), red: '192.168.1.74:abc'),
+          throwsA(isA<ErrorImpresora>().having((e) => e.mensaje, 'mensaje', contains('IP:puerto'))));
+      final libre = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final puerto = libre.port;
+      await libre.close();
+      await expectLater(Impresora.imprimir(Uint8List(1), red: '127.0.0.1:$puerto'),
+          throwsA(isA<ErrorImpresora>().having((e) => e.mensaje, 'mensaje', contains('mismo Wi-Fi'))));
     });
 
     test('sin impresora conectada da un mensaje claro', () async {
