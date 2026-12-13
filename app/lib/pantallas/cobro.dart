@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../dinero.dart';
+import '../impresora.dart';
 import '../main.dart';
 import '../mascota.dart';
 import '../modelos.dart';
@@ -162,6 +163,27 @@ class _PantallaCobroState extends State<PantallaCobro> {
     }
   }
 
+  bool _imprimiendo = false;
+
+  /// Imprime el QR en la térmica USB para que el cliente lo escanee desde el ticket.
+  Future<void> _imprimir(Cobro c) async {
+    setState(() => _imprimiendo = true);
+    try {
+      await Impresora.imprimir(TicketQr.construir(
+        qr: c.qr!,
+        monto: pesos(c.monto),
+        negocio: widget.negocio,
+        referencia: widget.referencia,
+        etiquetaReferencia: widget.etiquetaReferencia,
+      ));
+      _aviso('QR impreso');
+    } on ErrorImpresora catch (e) {
+      _aviso(e.mensaje);
+    } finally {
+      if (mounted) setState(() => _imprimiendo = false);
+    }
+  }
+
   void _aviso(String m) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
@@ -175,6 +197,15 @@ class _PantallaCobroState extends State<PantallaCobro> {
         backgroundColor: Colors.white,
         title: Text(widget.titulo ?? c.referencia ?? 'Cobro'),
         actions: [
+          if (!c.esLiga && c.qr != null && c.estado == EstadoCobro.pendiente)
+            IconButton(
+              key: const Key('imprimirQr'),
+              tooltip: 'Imprimir QR',
+              icon: _imprimiendo
+                  ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.print_rounded),
+              onPressed: _imprimiendo ? null : () => _imprimir(c),
+            ),
           if (c.esSimulado)
             Container(
               margin: const EdgeInsets.only(right: 16),

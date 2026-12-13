@@ -36,6 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   qr_flutter: ^4.1.0
+  qr: ^3.0.3
   shared_preferences: ^2.5.3
   share_plus: ^12.0.2
   audioplayers: ^6.6.0
