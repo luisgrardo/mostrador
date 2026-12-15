@@ -23,3 +23,47 @@ workflows:
         script: ditto -c -k --keepParent build/ios/iphoneos/Runner.app build/ios/mostrador-ios-unsigned.zip
     artifacts:
       - app/build/ios/mostrador-ios-unsigned.zip
+
+  ios-testflight:
+    name: Mostrador iOS · TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    working_directory: app
+    integrations:
+      app_store_connect: Delly Codemagic
+    environment:
+      # Grupo con MOSTRADOR_URL y MOSTRADOR_TOKEN (secreto): la app de las pruebas cerradas abre ya conectada.
+      groups:
+        - mostrador_precarga
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: mx.mostrador.mostrador
+      flutter: "3.44.8"
+      xcode: "26.5"
+      cocoapods: default
+    scripts:
+      - name: Revisar la precarga
+        script: |
+          if [ -z "$MOSTRADOR_URL" ] || [ -z "$MOSTRADOR_TOKEN" ]; then
+            echo "Faltan MOSTRADOR_URL o MOSTRADOR_TOKEN en el grupo mostrador_precarga." >&2
+            exit 1
+          fi
+      - name: Usar los perfiles de firma
+        script: xcode-project use-profiles
+      - name: Instalar dependencias de Flutter
+        script: flutter pub get
+      - name: Ejecutar pruebas
+        script: flutter test --no-pub
+      - name: Compilar el IPA firmado
+        script: |
+          flutter build ipa --release --no-pub \
+            --build-number="$BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist \
+            --dart-define=MOSTRADOR_URL="$MOSTRADOR_URL" \
+            --dart-define=MOSTRADOR_TOKEN="$MOSTRADOR_TOKEN"
+    artifacts:
+      - app/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
