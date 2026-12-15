@@ -53,7 +53,14 @@ workflows:
             exit 1
           fi
       - name: Usar los perfiles de firma
-        script: xcode-project use-profiles
+        script: |
+          xcode-project use-profiles
+          echo "--- Identidades de firma en el llavero"
+          security find-identity -v -p codesigning
+          echo "--- Perfiles instalados"
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/" || true
+          echo "--- export_options.plist"
+          cat /Users/builder/export_options.plist
       - name: Instalar dependencias de Flutter
         script: flutter pub get
       - name: Ejecutar pruebas
