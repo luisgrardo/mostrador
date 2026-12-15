@@ -35,9 +35,13 @@ workflows:
       # Grupo con MOSTRADOR_URL y MOSTRADOR_TOKEN (secreto): la app de las pruebas cerradas abre ya conectada.
       groups:
         - mostrador_precarga
+      # Firma por nombre de referencia (Code signing identities de la cuenta personal):
+      # la búsqueda automática por bundle no encontraba el perfil.
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: mx.mostrador.mostrador
+        provisioning_profiles:
+          - mostrador_app_store
+        certificates:
+          - apple_distribution
       flutter: "3.44.8"
       xcode: "26.5"
       cocoapods: default
