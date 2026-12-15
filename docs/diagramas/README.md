@@ -9,7 +9,7 @@ GitHub dibuja estos bloques Mermaid.
 ```mermaid
 flowchart LR
     subgraph Negocio
-        APP["App Flutter<br/>(Android)"]
+        APP["App Flutter<br/>Android e iOS"]
         IA["Asistente de IA"] --> MCP["Servidor MCP<br/>stdio · HTTP"]
         IMP["Impresora térmica<br/>ESC/POS 80 mm"]
     end

@@ -61,12 +61,19 @@ El detalle está en [docs/seguridad.md](docs/seguridad.md).
 
 ```mermaid
 flowchart LR
-    APP["App Flutter<br/>(Android · iOS)"] -- "REST + token" --> BE["Backend Mostrador<br/>Fastify + SQLite · Fly.io"]
-    IA["Asistente de IA"] --> MCP["Servidor MCP"] -- "token de operador" --> BE
-    BE -- "en vivo (SSE)" --> APP
-    BE -- "lee menús" --> CL["Claude"]
-    BE -- "QR CoDi · ligas" --> PEY["API de pey<br/>CoDi · SPEI"]
-    PEY -- "webhook firmado" --> BE
+    APP["App Flutter<br/>Android e iOS"]
+    IA["Asistente de IA"]
+    MCP["Servidor MCP"]
+    BE["Backend Mostrador<br/>Fastify + SQLite"]
+    CL["Claude"]
+    PEY["API de pey<br/>CoDi y SPEI"]
+    APP -->|REST + token| BE
+    IA --> MCP
+    MCP -->|token de operador| BE
+    BE -->|en vivo SSE| APP
+    BE -->|lee menús| CL
+    BE -->|QR CoDi y ligas| PEY
+    PEY -->|webhook firmado| BE
 ```
 
 - **App** Flutter (Android e iOS).
