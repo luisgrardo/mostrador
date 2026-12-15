@@ -17,7 +17,7 @@ if (archivoLlave.exists()) {
 
 android {
     namespace = "mx.mostrador.mostrador"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = "28.2.13676358" // ya instalado; los plugins piden >= 27 (compatible hacia atrás)
 
     compileOptions {
@@ -35,7 +35,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24 // Android 7.0; la protección automática de Google Play pide 24 o más
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 36 // Google Play exige apuntar al nivel 36 de la API
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

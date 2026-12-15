@@ -43,5 +43,22 @@ void main() {
     }
     // Imagen de arranque (Android < 12): 160 dp en xxxhdpi.
     await _png('$_res/drawable-xxxhdpi/splash_mascota.png', 640, escala: 1);
+
+    // iOS: cuadrado lleno sin esquinas (iOS las recorta). App Store no acepta canal alfa:
+    // después se pasan a RGB (ver el comentario al final).
+    const ios = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
+    final tamanosIos = {
+      '20x20@1x': 20, '20x20@2x': 40, '20x20@3x': 60, '29x29@1x': 29, '29x29@2x': 58, '29x29@3x': 87,
+      '40x40@1x': 40, '40x40@2x': 80, '40x40@3x': 120, '60x60@2x': 120, '60x60@3x': 180,
+      '76x76@1x': 76, '76x76@2x': 152, '83.5x83.5@2x': 167, '1024x1024@1x': 1024,
+    };
+    for (final MapEntry(key: n, value: lado) in tamanosIos.entries) {
+      await _png('$ios/Icon-App-$n.png', lado, escala: 0.80, fondo: true);
+    }
+
+    // Ícono de la ficha de Google Play: 512×512, cuadrado lleno (Play aplica su máscara).
+    await _png('build/tienda/icono-play-512.png', 512, escala: 0.80, fondo: true);
   });
+  // Quitar el canal alfa de los íconos de iOS (desde app/):
+  // python -c "import glob; from PIL import Image; [Image.open(f).convert('RGB').save(f) for f in glob.glob('ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png')]"
 }
