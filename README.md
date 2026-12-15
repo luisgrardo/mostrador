@@ -100,12 +100,29 @@ La API key de pey apunta a la **cuenta de pruebas de pey**: lo que se pague ahí
 
 ## Cómo se le habla al asistente
 
-Herramientas del MCP: `listar_negocios`, `cotizar`, `confirmar_cobro` (QR o liga), `consultar_cobro`, `listar_cobros`, `cancelar_cobro` y `resumen_dia`.
+El servidor MCP tiene 7 herramientas. El asistente solo ve los negocios que el dueño le asignó en «Quién puede cobrar». Como entra con su propio token de operador, el corte del día solo suma los cobros que él generó, y la lista de cobros solo muestra los de sus negocios.
 
-- `Cobra 1 Matcha frío en Cafeteria de prueba`
-- `Sí, genera el QR`
-- `¿Ya pagaron?`
-- `¿Cuánto llevamos hoy?`
+| Qué quieres | Ejemplo de lo que le dices | Herramienta |
+|---|---|---|
+| Ver tus negocios, productos y precios | «¿Qué negocios tengo?» · «¿Qué productos y precios hay en Cafeteria de prueba?» · «¿Cuánto cuesta el Matcha frío?» | `listar_negocios` |
+| Saber cuánto cobrar, sin cobrar todavía | «¿Cuánto serían 2 Americanos y 1 Espresso?» | `cotizar` |
+| Cobrar productos del catálogo | «Cobra 1 Matcha frío en Cafeteria de prueba» → te muestra el total → «Sí» | `cotizar` + `confirmar_cobro` |
+| Cobrar un monto que tú dictas | «Cobra 350 del pedido 12, pastel de chocolate» → «Sí» | `cotizar` (monto libre) + `confirmar_cobro` |
+| Mandar una liga de pago | «Mejor mándale una liga de pago» → te da la liga y el texto para que tú la envíes por WhatsApp | `confirmar_cobro` (canal liga) |
+| Saber si ya pagaron | «¿Ya pagaron?» | `consultar_cobro` |
+| Ver los últimos cobros | «¿Qué cobros siguen pendientes?» · «Muéstrame los últimos 10 cobros» | `listar_cobros` |
+| Cancelar un cobro pendiente | «Cancela ese cobro, ya no va a pagar» | `cancelar_cobro` |
+| Corte del día | «¿Cuánto llevamos hoy?» · «¿Quién cobró hoy?» | `resumen_dia` |
+
+Lo que el asistente **no** puede hacer:
+
+- Inventar precios: usa los del catálogo o el monto exacto que dictas. Si no dices el monto, te lo pregunta.
+- Elegir la cuenta que recibe el dinero: la decide el servidor según el negocio.
+- Cobrar sin tu «sí»: siempre muestra el total antes.
+- Dar un cobro por pagado sin consultarlo.
+- Cambiar precios, catálogos, negocios o permisos: eso solo lo hace el dueño desde la app.
+- Enviar mensajes: la liga te la da a ti para que la compartas.
+- Cancelar un cobro ya pagado. Además, CoDi no anula un QR emitido: Mostrador lo marca como cancelado y el QR vence solo.
 
 Conectar Claude Code al servidor MCP (el token se entrega por el portal del hackatón):
 
