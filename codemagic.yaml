@@ -39,7 +39,7 @@ workflows:
       # la búsqueda automática por bundle no encontraba el perfil.
       ios_signing:
         provisioning_profiles:
-          - mostrador_app_store
+          - mostrador_perfil_appstore
         certificates:
           - apple_distribution
       flutter: "3.44.8"
