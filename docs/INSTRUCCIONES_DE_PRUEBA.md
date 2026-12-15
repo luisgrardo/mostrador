@@ -53,7 +53,6 @@ El asistente no puede inventar precios ni elegir la cuenta. Si el negocio no est
 
 - **Cancelar:** en la pantalla del QR toca **Cancelar cobro**. Si alguien lo paga después, Mostrador registra el pago con una alerta.
 - **Expiración:** espera 10 minutos sin pagar y el QR pasa a *expirado*.
-- **Operador:** en Ajustes cambia el token por el del operador. Puede cobrar, pero no crear negocios, leer menús ni administrar operadores.
 
 ## Qué revisar en el código
 

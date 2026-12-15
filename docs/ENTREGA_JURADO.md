@@ -11,7 +11,6 @@ Texto para el formulario del portal del hackatón. **Los tokens reales se escrib
 | Servidor | `https://mostrador.fly.dev` (ya viene configurado en la app) |
 | Servidor MCP | `https://mostrador-mcp.fly.dev/mcp` |
 | Token del dueño | `<TOKEN_DUENO>`: ya viene precargado en la app; se da por si hay que volver a escribirlo en Ajustes |
-| Token del operador | `<TOKEN_OPERADOR>`: operador que ve todos los negocios, para probar la app como quien solo cobra |
 | Token para Claude (MCP) | `<TOKEN_MCP>` |
 | Instrucciones | [INSTRUCCIONES_DE_PRUEBA.md](INSTRUCCIONES_DE_PRUEBA.md) |
 
