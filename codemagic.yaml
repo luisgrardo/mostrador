@@ -22,7 +22,7 @@ workflows:
       - name: Empaquetar la compilación
         script: ditto -c -k --keepParent build/ios/iphoneos/Runner.app build/ios/mostrador-ios-unsigned.zip
     artifacts:
-      - app/build/ios/mostrador-ios-unsigned.zip
+      - build/ios/mostrador-ios-unsigned.zip
 
   ios-testflight:
     name: Mostrador iOS · TestFlight
@@ -66,7 +66,7 @@ workflows:
             --dart-define=MOSTRADOR_URL="$MOSTRADOR_URL" \
             --dart-define=MOSTRADOR_TOKEN="$MOSTRADOR_TOKEN"
     artifacts:
-      - app/build/ios/ipa/*.ipa
+      - build/ios/ipa/*.ipa
     publishing:
       app_store_connect:
         auth: integration
