@@ -41,7 +41,7 @@ workflows:
         provisioning_profiles:
           - mostrador_perfil_appstore
         certificates:
-          - apple_distribution
+          - mostrador_cert_distribucion
       flutter: "3.44.8"
       xcode: "26.5"
       cocoapods: default
