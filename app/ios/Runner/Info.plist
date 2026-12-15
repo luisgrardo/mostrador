@@ -28,6 +28,10 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Mostrador puede usar la cámara para tomar fotos de productos o menús y agregarlos al catálogo.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Mostrador no usa tu ubicación. Este permiso lo declara una librería que lee los datos de las fotos y archivos que eliges.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mostrador usa las fotos que eliges para importar productos al catálogo.</string>
 	<key>UIApplicationSceneManifest</key>
