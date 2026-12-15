@@ -1,108 +1,122 @@
 # Mostrador
 
-**La pieza de cobro CoDi reutilizable: cambia la regla del negocio, no la integración de pagos.**
+Tu menú, listo para cobrar. Cobros CoDi con el API de pey desde el celular, por liga de WhatsApp o desde tu asistente de IA.
 
-Mostrador es una capa delgada sobre el [API de pey](https://docs.pey.mx).
+Cobrar por transferencia hoy es así: le pasas tu CLABE al cliente, la da de alta en su banco, hace la transferencia y te manda el comprobante para que lo revises. Con Mostrador, el cliente escanea un QR CoDi, autoriza en su banco y el pago se confirma solo. El dueño sube su menú en PDF o foto, la IA arma el catálogo y desde ese momento puede cobrar desde la app, mandar una liga por WhatsApp, imprimir el QR en un ticket o pedirle el cobro a su asistente de IA por MCP. El dinero va de la cuenta del cliente a la del negocio por CoDi, a través de [pey](https://docs.pey.mx). Mostrador nunca lo toca.
 
-- **Desde el celular**: armas la cuenta de una mesa, muestras el QR y en segundos ves **PAGADO**.
-- **Otros negocios sin otra app**: das de alta una taquilla (nombre, catálogo, precios, quién cobra
-  y a qué cuenta) y cobras "por cantidad" con el mismo flujo.
-- **Desde un agente de IA** (MCP): *"cobra dos boletos"*. El agente recupera la configuración del
-  servidor, el servidor calcula el total, el operador confirma y se genera el QR. El agente nunca
-  decide montos ni la cuenta destino.
+Proyecto para el Hackatón México 2026. Mostrador no es un producto oficial de pey ni de Banxico.
 
-Sin terminal física ni comisiones de tarjeta. El dinero llega por CoDi directo a la cuenta del comercio.
+## Un cobro real
 
-> Proyecto para Hackatón México 2026. Mostrador no es un producto oficial de pey ni de Banxico.
+El 13 de diciembre de 2026 creamos un negocio nuevo («Cafeteria de prueba») con un menú real en PDF, dejamos un producto en $0.01 y lo cobramos de punta a punta por QR (16:53), por liga de WhatsApp (16:58) y desde un asistente de IA por MCP (17:01). Los datos personales y bancarios están tapados.
 
-## Cómo funciona
+<table>
+<tr>
+<td width="25%"><img src="docs/fotos/1-menu-ia.jpg" alt="Borrador del catálogo leído del menú en PDF, con avisos de Revisar precio"></td>
+<td width="25%"><img src="docs/fotos/2-qr.jpg" alt="QR CoDi de $0.01 generado con el API de pey"></td>
+<td width="25%"><img src="docs/fotos/4-banca.jpg" alt="El cliente autoriza el pago en la app de su banco"></td>
+<td width="25%"><img src="docs/fotos/5-pagado.jpg" alt="La app pasa sola a ¡Pagado! con su comprobante"></td>
+</tr>
+<tr>
+<td>1. La IA lee el menú (PDF o foto)</td>
+<td>2. Se genera el QR CoDi con el API de pey</td>
+<td>3. El cliente autoriza en su banco</td>
+<td>4. La app pasa sola a «¡Pagado!»</td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="60%"><img src="docs/fotos/6-asistente.jpg" alt="Conversación con el asistente: cotiza, pide confirmación y genera el QR"></td>
+</tr>
+<tr>
+<td>Desde un asistente de IA (MCP): cotiza, pide tu «sí» y genera el QR</td>
+</tr>
+</table>
+
+## Qué hace
+
+- **Lee tu menú con IA.** Subes una foto o un PDF de hasta 10 páginas. El backend lo lee con Claude de Anthropic y arma un borrador con categorías, productos y precios. Lo dudoso queda marcado «Revisar precio» y tú solo revisas y guardas. En la prueba, un PDF dio 60 productos en 12 categorías.
+- **Cobra con CoDi a través del API de pey.** El total lo calcula el servidor con el catálogo. El QR vence a los 10 minutos y el pago viaja por SPEI.
+- **Avisa solo cuando entra el pago.** pey manda un webhook firmado y la app se entera en vivo por SSE: «¡Pagado!» con sonido, vibración y comprobante para compartir.
+- **Manda una liga de pago por WhatsApp** cuando el cliente no está en el mostrador. La liga acepta CoDi o tarjeta y el pago también se confirma solo.
+- **Imprime el QR** en una térmica ESC/POS de 80 mm, por USB OTG o por red.
+- **Cobra desde tu asistente de IA** con un servidor MCP. Le pides el cobro, te muestra el total, tú confirmas y genera el QR. El pago lo sigue autorizando el cliente en su banco.
+- **Operadores con token propio.** El dueño decide en qué negocios puede cobrar cada operador, incluido el asistente. En «Cobros» queda registrado quién cobró.
+
+## Seguridad
+
+- **Nada se cobra sin el «sí» del operador.** El agente solo cotiza; `confirmar_cobro` exige una cotización vigente y genera a lo más un QR.
+- **El agente no decide montos ni cuentas.** Los precios salen del catálogo del servidor y la cuenta destino la decide el servidor según el negocio.
+- **Webhooks verificados** con Standard Webhooks (HMAC-SHA256, ±5 min), idempotentes por `webhook-id` y por `transactionId`.
+- **Sin QR duplicados a ciegas.** Si pey no responde, el cobro queda *incierto* y solo se regenera cuando el operador lo decide.
+- **Dinero en centavos enteros**, nunca flotantes. Las cotizaciones congelan los precios.
+- **Alertas** por doble pago, pago después de cancelar o monto distinto.
+- **Tope por cobro** (`MAX_COBRO`) y **kill switch** (`COBROS_ACTIVOS=0`).
+- **Secretos fuera del código.** La API key de pey solo vive en el backend y no aparece en logs. La app y el MCP usan tokens propios. El MCP HTTP tiene token y límite de 60 peticiones por minuto.
+
+El detalle está en [docs/seguridad.md](docs/seguridad.md).
+
+## Cómo está hecho
 
 ```mermaid
 flowchart LR
-    subgraph Comercio
-        APP["App Flutter<br/>(Android)"]
-        IA["Agente de IA<br/>(Claude, etc.)"] --> MCP["Servidor MCP<br/>/mcp"]
-    end
-
-    APP -- "REST + token" --> BE
-    MCP -- "REST + token" --> BE
-    BE -- "SSE: estado en tiempo real" --> APP
-
-    subgraph Backend["Backend Mostrador (Fly.io)"]
-        BE["Fastify<br/>cobros · webhook · SSE"] --- DB[("SQLite<br/>volumen")]
-    end
-
-    BE -- "POST /codi/qr<br/>GET /transaction/codi/qr/{id}" --> PEY["API pey"]
-    PEY -- "webhook firmado<br/>codi.qr.payment_received" --> BE
-    PEY <--> CODI["CoDi / SPEI<br/>(Banxico)"]
-    CLIENTE["Cliente<br/>app de su banco"] -- "escanea y paga" --> CODI
+    APP["App Flutter<br/>(Android · iOS)"] -- "REST + token" --> BE["Backend Mostrador<br/>Fastify + SQLite · Fly.io"]
+    IA["Asistente de IA"] --> MCP["Servidor MCP"] -- "token de operador" --> BE
+    BE -- "en vivo (SSE)" --> APP
+    BE -- "lee menús" --> CL["Claude"]
+    BE -- "QR CoDi · ligas" --> PEY["API de pey<br/>CoDi · SPEI"]
+    PEY -- "webhook firmado" --> BE
 ```
 
-1. La app pide un cobro con el total de la mesa (`POST /charges`), o la app o el agente **cotizan**
-   productos y cantidades de un negocio (`POST /cotizaciones`) y, tras la confirmación del operador,
-   lo **confirman** (`POST /cotizaciones/:id/confirmar`).
-2. El backend guarda el cobro como *pendiente* y pide el QR a pey con `POST /codi/qr`.
-3. El cliente escanea el QR con la app de su banco y paga por CoDi.
-4. pey avisa con un **webhook firmado**. El backend verifica la firma, descarta los repetidos y marca
-   el cobro como *pagado*.
-5. La app se entera al instante por **SSE** y muestra **PAGADO**. El agente lo ve con `consultar_cobro`.
+- **App** Flutter (Android e iOS).
+- **Backend** Node 20 + TypeScript + Fastify + SQLite, en Fly.io.
+- **API de pey** para CoDi (QR), ligas de pago y consulta de transacciones.
+- **Claude** (`claude-opus-5-5`) para leer menús; solo el dueño puede usarlo.
+- **Servidor MCP** (stdio y HTTP) para asistentes de IA.
 
-Si se pierde un webhook, la **conciliación** consulta a pey cada 20 s y marca el pago de todos modos.
+Hay diagramas en texto de la [arquitectura, un cobro paso a paso y los estados de un cobro](docs/diagramas/README.md). Los campos de pey que sí usamos están en [docs/pey-api.md](docs/pey-api.md) y las decisiones de diseño en [docs/adr/](docs/adr/).
 
-## Detalles que importan con dinero
+## Pruebas
 
-- **Centavos enteros** en todo el sistema, nunca flotantes. Hacia fuera, los montos viajan como texto `"150.50"`.
-- **Webhooks verificados** con Standard Webhooks, con tolerancia de ±5 min, e **idempotentes** por
-  `webhook-id` y por `transactionId`.
-- **Alertas** cuando el pago no es el esperado: doble pago del mismo QR, pago después de cancelar o
-  monto distinto.
-- **Secretos fuera del código**: la API key de pey vive solo en el backend y nunca aparece en logs.
-  La app y el MCP usan un token propio.
-- **Errores de pey en español** y con su `requestId`, por ejemplo "CoDi no habilitado" o
-  "cuenta no encontrada".
-- **Sin QR duplicados a ciegas**: confirmar una cotización genera a lo más un QR. Si pey no responde,
-  el cobro queda *incierto* y solo se regenera cuando el operador lo decide.
-- **Precios congelados**: la cotización copia los precios. Cambiar el catálogo afecta cobros nuevos,
-  nunca un QR ya emitido.
+- Pruebas automáticas: Vitest en `backend/` y `mcp/`, y `flutter test` en `app/`.
+- Pruebas reales: la [matriz de pruebas finales](docs/MATRIZ_PRUEBAS_FINALES.md) se recorrió con cobros reales de $0.01. Aprobadas: B3 (menú en PDF), C1 y C2 (QR y pago), C5 (resumen del día), D1 y D2 (liga), E2 (asignar negocios al asistente) y G2 a G5 (asistente por MCP: ve los cambios, cotiza, cobra y verifica).
 
-## Negocios configurables
+## Cómo probarlo
 
-| | Restaurante (mesas) | Taquilla u otro negocio |
-|---|---|---|
-| Configuración | Menú en la app | Catálogo en el servidor (`/negocios`) |
-| Quién calcula el total | La app suma la cuenta | El servidor cotiza |
-| Agente de IA | — | `listar_negocios` → `cotizar` → `confirmar_cobro` |
-| Cuenta de cobro | Principal del comercio | Ninguna (solo cotiza), principal u otra cuenta **de la misma API key**, verificada en pey |
-| Quién cobra | Dueño | Operadores con token propio, limitados a sus negocios |
+1. Instala la app desde la prueba cerrada: Google Play (Android) o TestFlight (iOS). Ya viene conectada al servidor; no hay que configurar nada.
+2. Agrega un negocio y sube su menú en PDF o foto. Revisa el borrador y guarda.
+3. Pon un producto en $0.01, arma un pedido y genera el cobro: QR CoDi o liga por WhatsApp.
+4. Paga desde la app de tu banco. La app pasa sola a «¡Pagado!».
 
-Crear un negocio no abre ni activa ninguna cuenta. Sin cuenta autorizada, el negocio solo cotiza.
+La API key de pey apunta a la **cuenta de pruebas de pey**: lo que se pague ahí no se devuelve, por eso las pruebas son de $0.01. El paso a paso está en [docs/INSTRUCCIONES_DE_PRUEBA.md](docs/INSTRUCCIONES_DE_PRUEBA.md).
+
+## Cómo se le habla al asistente
+
+Herramientas del MCP: `listar_negocios`, `cotizar`, `confirmar_cobro` (QR o liga), `consultar_cobro`, `listar_cobros`, `cancelar_cobro` y `resumen_dia`.
+
+- `Cobra 1 Matcha frío en Cafeteria de prueba`
+- `Sí, genera el QR`
+- `¿Ya pagaron?`
+- `¿Cuánto llevamos hoy?`
+
+Conectar Claude Code al servidor MCP (el token se entrega por el portal del hackatón):
+
+```bash
+claude mcp add --transport http mostrador https://mostrador-mcp.fly.dev/mcp --header "Authorization: Bearer <TOKEN>"
+```
 
 ## Estructura
 
 | Carpeta | Qué contiene |
 |---|---|
-| [`backend/`](backend/) | Node 20 + TypeScript + Fastify + better-sqlite3, con `PeyProvider` (real) y `MockProvider` (desarrollo) |
-| [`mcp/`](mcp/) | Servidor MCP (stdio y HTTP, publicado en `https://mostrador-mcp.fly.dev/mcp`) con `listar_negocios`, `cotizar`, `confirmar_cobro`, `consultar_cobro`, `listar_cobros` y `cancelar_cobro` |
-| [`app/`](app/) | App Flutter: mesas, cuenta, QR, PAGADO con sonido y vibración, comprobante, historial, negocios, venta por cantidad y operadores |
-| [`docs/`](docs/) | [Declaración](docs/DECLARACION.md), [instrucciones de prueba](docs/INSTRUCCIONES_DE_PRUEBA.md), [despliegue](docs/DESPLIEGUE.md), [entrega al jurado](docs/ENTREGA_JURADO.md) y [guion del video](docs/GUION_VIDEO.md) |
+| [`backend/`](backend/) | API Fastify + SQLite: cobros, cotizaciones, negocios, operadores, lectura de menús, webhook de pey, SSE y conciliación |
+| [`mcp/`](mcp/) | Servidor MCP con las 7 herramientas, stdio y HTTP |
+| [`app/`](app/) | App Flutter: negocios, catálogo, venta, QR, liga, impresión, «¡Pagado!», cobros y ajustes |
+| [`herramientas/`](herramientas/) | Puente de impresión en red para una térmica USB conectada a una laptop |
+| [`docs/`](docs/) | Arquitectura, pey, seguridad, decisiones, pruebas y entrega |
 
-## Inicio rápido (modo simulado)
+## Documentación de pey
 
-```bash
-cd backend && cp ../.env.example .env   # pon MOSTRADOR_TOKEN; PROVIDER=mock
-npm install && npm test && npm run dev
-
-cd ../mcp && npm install && npm run probar
-
-cd ../app && flutter pub get && flutter run
-```
-
-Para producción con pey sigue [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
-
-## Alcance
-
-Cada despliegue atiende a **un solo comercio**, con **su propia API key** de pey. Ese comercio puede
-tener varios giros (restaurante, taquilla…), pero todos cobran a cuentas de esa misma API key.
-Mostrador no revende el API, no cobra en nombre de terceros ni concentra cobros de distintos comercios.
-Que el agente cobre la cuenta de una mesa (cuentas abiertas en el servidor) y varios comercios por
-despliegue quedan como visión a futuro.
+- Lo que usa este repo: [docs/pey-api.md](docs/pey-api.md)
+- Referencia: https://docs.pey.mx

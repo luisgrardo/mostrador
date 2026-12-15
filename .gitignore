@@ -35,3 +35,12 @@ Thumbs.db
 
 # Copias locales de tokens (nunca se suben)
 .secrets/
+
+# Material local que no va en el repositorio
+video/
+
+# Notas, prompts y guías internas (no van al repositorio)
+local/
+PLAN_CLAUDE_CODE.md
+PROMPT_AJUSTES.md
+ESTADO_PROYECTO.txt

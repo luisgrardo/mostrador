@@ -26,7 +26,7 @@ Antes de empezar:
 |---|----|--------|-------|----------|-----------|
 | [ ] | B1 | Plantilla | Nuevo negocio → Usar plantilla → Fonda / Taquería → Guardar | Se crea con categorías y giro Restaurante | |
 | [ ] | B2 | Foto del menú | Nuevo negocio → Importar foto o PDF → Foto | Mascota «leyendo»; borrador con productos; los dudosos dicen «Revisar precio» | |
-| [ ] | B3 | PDF del menú | Igual que B2 con un PDF de hasta 10 páginas | Mismo borrador | |
+| [x] | B3 | PDF del menú | Igual que B2 con un PDF de hasta 10 páginas | Mismo borrador | 2026-12-13: «menú reina nuevo .pdf» → borrador de 60 productos en 12 categorías en ~20 s; 3 con «Revisar precio» (Té frío, Té caliente, Jugo verde), excluidos. |
 | [ ] | B4 | PDF de más de 10 páginas | Sube un PDF de 11 páginas o más | Mensaje de máximo 10 páginas; el editor sigue | |
 | [ ] | B5 | Precio faltante | En B2, deja un «Revisar precio» vacío y toca Guardar | No guarda: «Falta el precio de …» | |
 | [ ] | B6 | Captura manual | Nuevo negocio → Capturar manualmente, agrega 2 productos | Se guarda | |
@@ -38,25 +38,25 @@ Antes de empezar:
 
 | ✔ | ID | Prueba | Pasos | Esperado | Resultado |
 |---|----|--------|-------|----------|-----------|
-| [ ] | C1 | QR de $0.01 | Elige 1 producto de $0.01 → Cobrar | QR CoDi en pantalla | |
-| [ ] | C2 | Pago | Paga el QR desde la app de tu banco | Pasa sola a «¡Pagado!» con mascota festejando, sonido y vibración | |
-| [ ] | C3 | Comprobante | Toca «Compartir comprobante» | Imagen con negocio, total, clave de rastreo y folio | |
+| [x] | C1 | QR de $0.01 | Elige 1 producto de $0.01 → Cobrar | QR CoDi en pantalla | 2026-12-13 «Cafeteria de prueba», 1 Matcha frío: QR CoDi $0.01, «vence en 9:52». |
+| [x] | C2 | Pago | Paga el QR desde la app de tu banco | Pasa sola a «¡Pagado!» con mascota festejando, sonido y vibración | Pasó sola a «¡Pagado!» 16:53, CoDi (transferencia SPEI), clave de rastreo y folio. |
+| [ ] | C3 | Comprobante | Toca «Compartir comprobante» | Imagen con negocio, total, clave de rastreo y folio | Abre el menú para compartir con 1 imagen; falta revisar el contenido de la imagen. |
 | [ ] | C4 | Cancelar QR | Genera otro QR y cancélalo sin pagar | Queda cancelado; no se puede pagar | |
-| [ ] | C5 | Resumen | Vuelve al inicio | «Hoy» y la nota roja muestran lo cobrado | |
+| [x] | C5 | Resumen | Vuelve al inicio | «Hoy» y la nota roja muestran lo cobrado | «$0.01 cobrado · 1 pago» y nota «¡hoy $0.01!». |
 
 ## D. Liga de pago
 
 | ✔ | ID | Prueba | Pasos | Esperado | Resultado |
 |---|----|--------|-------|----------|-----------|
-| [ ] | D1 | Crear liga | Cobra $0.01 con «Liga por WhatsApp» | Liga y botón para compartir | |
-| [ ] | D2 | Pagar liga | Abre la liga en otro teléfono y paga | La app pasa sola a «¡Pagado!» (confirma el webhook de liga) | |
+| [x] | D1 | Crear liga | Cobra $0.01 con «Liga por WhatsApp» | Liga y botón para compartir | Liga $0.01 con texto para compartir; enviada por WhatsApp. |
+| [x] | D2 | Pagar liga | Abre la liga en otro teléfono y paga | La app pasa sola a «¡Pagado!» (confirma el webhook de liga) | Pagada; la app pasó sola a «¡Pagado!» 16:58 (webhook de liga confirmado). |
 
 ## E. Operadores
 
 | ✔ | ID | Prueba | Pasos | Esperado | Resultado |
 |---|----|--------|-------|----------|-----------|
 | [ ] | E1 | Ver operadores | Inicio → ícono de credencial | Lista; Operador de prueba y Agente Claude con candado | |
-| [ ] | E2 | Editar Agente Claude | Tócalo, marca Taquilla y Prueba, Guardar | «Su token sigue siendo el mismo» | |
+| [x] | E2 | Editar Agente Claude | Tócalo, marca Taquilla y Prueba, Guardar | «Su token sigue siendo el mismo» | Se agregó «Cafeteria de prueba»: «Agente Claude actualizado. Su token sigue siendo el mismo.» |
 | [ ] | E3 | Crear operador | Nuevo operador «Caja», con un negocio | Muestra el token una sola vez | |
 | [ ] | E4 | Operador en otro teléfono | Conecta otro teléfono con el token de E3 | Solo ve su negocio; no ve «Nuevo negocio», ni lápiz, ni operadores | |
 | [ ] | E5 | Operador cobra | Con E4 cobra $0.01 | Funciona; aparece en «Ver detalle» de Hoy con su nombre | |
@@ -76,10 +76,10 @@ Antes de empezar:
 | ✔ | ID | Prueba | Pasos | Esperado | Resultado |
 |---|----|--------|-------|----------|-----------|
 | [ ] | G1 | Conexión | Sesión nueva de Claude Code: «¿qué negocios tengo en Mostrador?» | Lista los negocios de Agente Claude y aclara que el dueño puede tener otros | |
-| [ ] | G2 | Cambio sin reconfigurar | Después de E2, vuelve a preguntar | Ya ve Taquilla y Prueba sin tocar la configuración de Claude | |
-| [ ] | G3 | Cotizar | «Cotiza 1 boleto en Taquilla» | Total del catálogo; pide confirmación antes de cobrar | |
-| [ ] | G4 | Cobrar | Confirma | Genera el QR (o liga) de $0.01 | |
-| [ ] | G5 | Verificar pago | Paga y pregunta «¿ya pagaron?» | Lo confirma con consultar_cobro, no lo supone | |
+| [x] | G2 | Cambio sin reconfigurar | Después de E2, vuelve a preguntar | Ya ve Taquilla y Prueba sin tocar la configuración de Claude | listar_negocios ya incluye «Cafeteria de prueba» sin tocar la configuración. |
+| [x] | G3 | Cotizar | «Cotiza 1 boleto en Taquilla» | Total del catálogo; pide confirmación antes de cobrar | «Cobra 1 Matcha frío en Cafeteria de prueba» → total $0.01 del catálogo; pidió confirmación. |
+| [x] | G4 | Cobrar | Confirma | Genera el QR (o liga) de $0.01 | Tras el «sí», QR CoDi $0.01. |
+| [x] | G5 | Verificar pago | Paga y pregunta «¿ya pagaron?» | Lo confirma con consultar_cobro, no lo supone | «¿ya pagaron?» → consultar_cobro: pagado 17:01. En la app: «Agente Claude · 1 pago · $0.01». |
 | [ ] | G6 | Monto libre | «Cobra 0.01 del pedido 5 en Prueba» | Cotiza ese monto exacto | |
 | [ ] | G7 | Sin monto | «Cóbrale al cliente» (sin monto) | Pregunta cuánto es; no inventa | |
 | [ ] | G8 | Resumen | «¿Cuánto llevamos hoy?» | Usa resumen_dia | |

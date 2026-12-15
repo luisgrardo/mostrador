@@ -14,7 +14,11 @@ workflows:
       - name: Ejecutar pruebas
         script: flutter test --no-pub
       - name: Compilar iOS sin firma
-        script: flutter build ios --release --no-codesign --no-pub
+        # MOSTRADOR_URL y MOSTRADOR_TOKEN vienen de variables secretas de Codemagic; vacías, la app pide Ajustes.
+        script: |
+          flutter build ios --release --no-codesign --no-pub \
+            --dart-define=MOSTRADOR_URL="${MOSTRADOR_URL:-}" \
+            --dart-define=MOSTRADOR_TOKEN="${MOSTRADOR_TOKEN:-}"
       - name: Empaquetar la compilación
         script: ditto -c -k --keepParent build/ios/iphoneos/Runner.app build/ios/mostrador-ios-unsigned.zip
     artifacts:

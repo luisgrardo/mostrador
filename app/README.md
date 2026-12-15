@@ -1,29 +1,16 @@
 # Mostrador · app Flutter
 
-Terminal de cobro CoDi para el celular (Android primero). Habla solo con el backend de Mostrador,
-nunca con la API key de pey.
+App de cobro CoDi para Android e iOS. Habla solo con el backend de Mostrador, nunca con la API key de pey.
 
 ## Flujo
 
-1. **Mesas**: toca una mesa para abrir su cuenta.
-2. **Cuenta**: agrega consumos del menú (`assets/menu.json`, editable también desde Ajustes → Editar menú).
-3. **Cobrar**: crea el cobro y muestra el QR CoDi a pantalla completa con el monto y la cuenta regresiva.
-4. **Tiempo real**: en Android escucha `GET /events` (SSE); en web consulta cada 2 s.
-5. **PAGADO**: animación, sonido, vibración y comprobante digital que se comparte como imagen.
-6. Estados: pendiente, pagado, cancelado, expirado y error, con botón para cancelar.
+1. **Negocios**: la pantalla de inicio lista los negocios. El dueño crea uno con su catálogo: plantilla, foto o PDF del menú (leído con IA) o captura manual.
+2. **Venta**: suma productos y cotiza; el total lo calcula el servidor.
+3. **Cobro**: «Confirmar y cobrar» muestra el QR CoDi a pantalla completa con la cuenta regresiva, o envía una liga de pago por WhatsApp. El QR también se puede imprimir en una térmica ESC/POS de 80 mm (USB OTG o red).
+4. **Tiempo real**: escucha `GET /events` (SSE).
+5. **¡Pagado!**: mascota, sonido, vibración y comprobante que se comparte como imagen.
+6. **Cobros y resumen del día**, con quién cobró. El dueño administra operadores y sus negocios en «Quién puede cobrar».
 
-## Correr
+Para las pruebas cerradas, la URL del servidor y el token se precargan al compilar (`--dart-define=MOSTRADOR_URL=…` y `--dart-define=MOSTRADOR_TOKEN=…`); nunca se escriben en el código.
 
-```bash
-flutter pub get
-flutter test
-flutter run            # emulador Android: URL del servidor http://10.0.2.2:8080
-```
-
-La primera vez pide la URL del backend y el `MOSTRADOR_TOKEN`. Con el backend en `PROVIDER=mock`
-aparece el botón "Simular pago (solo desarrollo)".
-
-Vista previa en navegador: `flutter build web`, sirve `build/web` y arranca el backend con
-`CORS_ORIGINS=http://localhost:<puerto>`.
-
-El sonido de pago se genera con `node tool/generar_sonido.mjs`.
+Pruebas: `flutter test`.

@@ -20,11 +20,17 @@ class Tienda extends ChangeNotifier {
 
   static String get urlPorOmision => kIsWeb ? 'http://localhost:8080' : 'http://10.0.2.2:8080';
 
+  /// Valores precargados al compilar (`--dart-define=MOSTRADOR_URL=...` y `--dart-define=MOSTRADOR_TOKEN=...`),
+  /// para que la app abra lista en las pruebas cerradas. No se escriben en el código: llegan del comando
+  /// de compilación. Lo que el usuario guarde en Ajustes tiene prioridad.
+  static const urlPrecargada = String.fromEnvironment('MOSTRADOR_URL');
+  static const tokenPrecargado = String.fromEnvironment('MOSTRADOR_TOKEN');
+
   /// [cliente] solo para pruebas (respuestas simuladas del backend).
   static Future<Tienda> cargar({http.Client? cliente}) async => Tienda._(await SharedPreferences.getInstance(), cliente);
 
-  String get url => _prefs.getString(_kUrl) ?? urlPorOmision;
-  String get token => _prefs.getString(_kToken) ?? '';
+  String get url => _prefs.getString(_kUrl) ?? (urlPrecargada.isNotEmpty ? urlPrecargada : urlPorOmision);
+  String get token => _prefs.getString(_kToken) ?? tokenPrecargado;
   bool get configurada => token.isNotEmpty;
 
   MostradorApi get api => MostradorApi(url: url, token: token, cliente: _cliente);
