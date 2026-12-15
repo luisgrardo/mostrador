@@ -34,7 +34,7 @@ android {
         applicationId = "mx.mostrador.mostrador"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = 24 // Android 7.0; la protección automática de Google Play pide 24 o más
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
